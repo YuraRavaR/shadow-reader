@@ -1,0 +1,64 @@
+// Builds from src/: dist/ (Tampermonkey userscript, bookmarklet) and docs/index.html (install page for GitHub Pages).
+// Usage: node scripts/build.mjs
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const src = readFileSync(join(root, 'src/shadow-reader.js'), 'utf8');
+const version = (src.match(/const VERSION = '([^']+)'/) || [])[1];
+if (!version) throw new Error('VERSION not found in src/shadow-reader.js');
+const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+if (pkgVersion !== version) throw new Error(`Version mismatch: src/shadow-reader.js has ${version}, package.json has ${pkgVersion}`);
+if (!src.includes('/*LAUNCHER*/false')) throw new Error('LAUNCHER marker not found');
+
+const REPO = 'https://github.com/YuraRavaR/shadow-reader';
+const RAW = 'https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js';
+
+const header = `// ==UserScript==
+// @name         Shadow Reader
+// @namespace    ${REPO}
+// @version      ${version}
+// @description  Listen to any web page sentence by sentence, repeat after the voice, record yourself, translate words to Ukrainian and collect them for Anki
+// @author       Yurii Kochubailo
+// @homepageURL  ${REPO}
+// @updateURL    ${RAW}
+// @downloadURL  ${RAW}
+// @match        *://*/*
+// @noframes
+// @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @connect      translate.googleapis.com
+// @connect      api.mymemory.translated.net
+// @run-at       document-idle
+// ==/UserScript==
+`;
+
+// userscript: shows a launcher button on Fabulang stories, Alt+Shift+L / Tampermonkey menu elsewhere
+const userscript = header + src.replace('/*LAUNCHER*/false', 'true');
+
+// bookmarklet: opens the panel right away; drop comments and indentation to keep the URL shorter
+const minified = src
+  .replace(/^\/\*[\s\S]*?\*\/\n/m, '')
+  .split('\n')
+  .map(l => l.trim())
+  .filter(l => l && !l.startsWith('//'))
+  .join('\n');
+const bookmarklet = 'javascript:' + encodeURIComponent(minified);
+
+const escAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const escText = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const install = readFileSync(join(root, 'src/install.template.html'), 'utf8')
+  .replaceAll('%%VERSION%%', version)
+  .replaceAll('%%USERSCRIPT_URL%%', RAW)
+  .replace('%%BM%%', escAttr(bookmarklet))
+  .replace('%%BMTEXT%%', escText(bookmarklet));
+
+mkdirSync(join(root, 'dist'), { recursive: true });
+writeFileSync(join(root, 'dist/shadow-reader.user.js'), userscript);
+writeFileSync(join(root, 'dist/bookmarklet.txt'), bookmarklet);
+mkdirSync(join(root, 'docs'), { recursive: true });
+writeFileSync(join(root, 'docs/index.html'), install); // GitHub Pages install page
+console.log(`Shadow Reader v${version}: userscript ${userscript.length} B, bookmarklet ${bookmarklet.length} B`);

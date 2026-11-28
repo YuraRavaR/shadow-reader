@@ -1,0 +1,19 @@
+{
+  "name": "shadow-reader",
+  "version": "1.5.0",
+  "description": "Listen to any web page sentence by sentence, repeat after the voice, record yourself, translate words and collect them for Anki. Userscript + bookmarklet.",
+  "private": true,
+  "license": "MIT",
+  "author": "Yurii Kochubailo",
+  "repository": { "type": "git", "url": "https://github.com/YuraRavaR/shadow-reader.git" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pretest": "npm run build",
+    "test": "playwright test",
+    "test:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.0.0"
+  }
+}

@@ -1,0 +1,68 @@
+# 🎧 Shadow Reader
+
+[![tests](https://github.com/YuraRavaR/shadow-reader/actions/workflows/tests.yml/badge.svg)](https://github.com/YuraRavaR/shadow-reader/actions/workflows/tests.yml)
+
+Practice a foreign language by **shadowing** any web page: listen to the text one sentence at a time,
+repeat it out loud, record yourself and compare. Translate words into Ukrainian with a double-click and
+collect them into a list you can paste into an AI chat to turn into Anki cards.
+
+Built for [Fabulang](https://www.fabulang.com) graded stories, works on any article, blog or documentation page.
+
+![Shadow Reader on a blog post](docs/screenshot.png)
+
+## Features
+
+- **Sentence by sentence** — reads one sentence, stops, lets you repeat; `Space` replays, `←` `→` move, click any sentence to start from it.
+- **Auto-pause mode** (`A`) — keeps reading on its own and leaves a pause after each sentence (length is adjustable).
+- **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
+- **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
+- **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
+- **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
+- **Voices** — uses the browser's speech engine; pick any installed voice and speed.
+
+No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).
+
+## Install
+
+**Tampermonkey (recommended, auto-updates).** Install [Tampermonkey](https://www.tampermonkey.net/), then open
+[`dist/shadow-reader.user.js`](https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js) — Tampermonkey offers to install it.
+On Fabulang stories a 🎧 button appears; on any other page press `Alt/⌥ + Shift + L` or use the Tampermonkey menu.
+
+**Bookmarklet.** Open the [install page](https://yuraravar.github.io/shadow-reader/) and drag the button to your bookmarks bar.
+Click the bookmark on any page.
+
+> 💡 The most natural voices are the free *Premium* / *Enhanced* ones. On macOS: System Settings → Accessibility →
+> Spoken Content → System Voice → Manage Voices… → English (e.g. *Zoe (Premium)*), then restart the browser.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` | play / replay the current sentence |
+| `←` `→` | previous / next sentence |
+| `A` | auto-pause mode on/off |
+| `M` / `P` | record yourself / play your recording |
+| `T` | translation of the current sentence |
+| `L` | my words list |
+| `Esc` / `Esc Esc` | stop / close the panel |
+
+## Roadmap
+
+Planned ideas — pronunciation check, IPA with real recordings, "no text" mode, dictation, progress and more — are in [ROADMAP.md](ROADMAP.md).
+
+## Development
+
+```bash
+npm install
+npx playwright install chromium
+npm test          # builds dist/ and docs/, then runs the Playwright tests
+```
+
+- `src/shadow-reader.js` — the whole app (no dependencies); `scripts/build.mjs` turns it into the userscript, the bookmarklet and the install page.
+- `tests/` — Playwright Test specs. Speech synthesis and translation APIs are replaced with fakes
+  (`tests/helpers/fixtures.ts`), pages are served from `tests/fixtures/` via `page.route`.
+- Built files in `dist/` and `docs/index.html` are committed (Tampermonkey and GitHub Pages install from them); CI checks they are up to date.
+
+## License
+
+MIT

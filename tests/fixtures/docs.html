@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fixture</title></head><body>
+<div class="sidebar" role="navigation"><ul><li><a href="#">Intro</a></li><li><a href="#">Locators</a></li><li><a href="#">Assertions</a></li></ul></div>
+<div class="content"><div class="markdown-body">
+<h1>Locators</h1>
+<p>Locators are the central piece of auto-waiting and retry-ability. In a nutshell, locators represent a way to find element(s) on the page at any moment.</p>
+<p>Use <code>page.getByRole()</code> to locate by explicit and implicit accessibility attributes. See the <a href="#roles">ARIA roles</a> section for details.</p>
+<pre>await page.getByRole('button', { name: 'Sign in' }).click();</pre>
+<h2>Quick guide</h2>
+<ul>
+ <li>Prefer user-facing attributes. They are resilient to DOM changes.
+   <ul><li>Text content is a good example.</li></ul>
+ </li>
+ <li>Avoid CSS selectors tied to implementation.</li>
+</ul>
+</div></div>
+<div class="footer"><p>Copyright Microsoft. Docs licensed under Apache 2.0 license terms here.</p></div>
+</body></html>
