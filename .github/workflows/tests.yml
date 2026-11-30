@@ -16,7 +16,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: Built files are committed
-        run: git diff --exit-code -- dist docs/index.html
+        run: git diff --exit-code -- dist docs/index.html docs/shadow-reader.js
       - run: npx playwright test
       - uses: actions/upload-artifact@v7
         if: failure()

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shadow Reader
 // @namespace    https://github.com/YuraRavaR/shadow-reader
-// @version      1.5.0
+// @version      1.6.0
 // @description  Listen to any web page sentence by sentence, repeat after the voice, record yourself, translate words to Ukrainian and collect them for Anki
 // @author       Yurii Kochubailo
 // @homepageURL  https://github.com/YuraRavaR/shadow-reader
@@ -20,13 +20,13 @@
 /*
  * Shadow Reader — listen to any text sentence by sentence, repeat it, record yourself,
  * translate words into Ukrainian and collect them for Anki.
- * Source of both the userscript and the bookmarklet (see scripts/build.mjs).
+ * Source of both the userscript and the script the bookmarklet loads (see scripts/build.mjs).
  * Note: the internal "flr" prefix (CSS ids, storage keys) is kept from the first version
  * so that saved settings and words survive updates.
  */
 (function () {
   'use strict';
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   if (window.__flr) {
     if (window.__flr.version === VERSION) { window.__flr.open(); return; }
     // an older version is loaded on this page: shut it down and take over

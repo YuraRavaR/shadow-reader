@@ -1,0 +1,672 @@
+(function () {
+'use strict';
+const VERSION = '1.6.0';
+if (window.__flr) {
+if (window.__flr.version === VERSION) { window.__flr.open(); return; }
+try { window.__flr.close(); } catch (e) {}
+['flr-panel', 'flr-launch', 'flr-style', 'flr-pop'].forEach(id => document.querySelectorAll('#' + id).forEach(el => el.remove()));
+}
+const store = {
+get(k, d) { try { const v = localStorage.getItem('flr-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+set(k, v) { try { localStorage.setItem('flr-' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const synth = window.speechSynthesis;
+const IS_FABULANG = /(^|\.)fabulang\.com$/.test(location.hostname);
+const seg2 = location.pathname.split('/').filter(Boolean)[1] || '';
+const LANG = ((IS_FABULANG && /^[a-z]{2}$/.test(seg2)) ? seg2 : (document.documentElement.lang || 'en')).slice(0, 2).toLowerCase();
+const S = {
+sentences: [],      // {text, els: [span, ...]}
+cur: store.get('pos:' + location.pathname, 0),
+rate: store.get('rate', 0.9),
+auto: store.get('auto', false),
+pause: store.get('pause', 1.5),
+voiceURI: store.get('voice', ''),
+voices: [],
+speaking: false,
+waiting: false,
+utter: null,
+timer: null,
+url: null,
+rec: null, recChunks: [], recUrl: null, recording: false,
+showTr: store.get('showTr', false), trFor: -1
+};
+function sentenceRanges(raw) {
+const text = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
+let segs = [];
+if (window.Intl && Intl.Segmenter) {
+for (const s of new Intl.Segmenter(LANG, { granularity: 'sentence' }).segment(text)) segs.push({ s: s.index, e: s.index + s.segment.length });
+} else {
+const re = /[^.!?…]+(?:[.!?…]+["'”’»)]*|$)\s*/g; let m;
+while ((m = re.exec(text)) && m[0]) segs.push({ s: m.index, e: m.index + m[0].length });
+}
+segs = segs.map(r => {
+let s = r.s, e = r.e;
+while (s < e && text[s] === ' ') s++;
+while (e > s && text[e - 1] === ' ') e--;
+return { s, e };
+}).filter(r => r.e > r.s && /[\p{L}\p{N}]/u.test(text.slice(r.s, r.e)));
+const out = [];
+for (const r of segs) {
+const t = text.slice(r.s, r.e);
+if (out.length && (/^\p{Ll}/u.test(t) || t.length < 3)) out[out.length - 1].e = r.e;
+else out.push(r);
+}
+return out;
+}
+function splitSentences(text) {
+return sentenceRanges(text).map(r => text.slice(r.s, r.e).replace(/\s+/g, ' '));
+}
+const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
+const EXCL = 'nav,aside,form,pre,button,select,textarea,script,style,noscript,svg,math,table,header,footer,' +
+'[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' +
+'#flr-panel,#flr-pop,#flr-launch';
+const visible = el => el.getClientRects().length > 0;
+const linkDensity = el => {
+const t = el.textContent.trim().length || 1;
+return Array.from(el.querySelectorAll('a')).reduce((s, a) => s + a.textContent.trim().length, 0) / t;
+};
+function excluded(el, container) {
+const ex = el.closest(EXCL);
+if (!ex) return false;
+return !(/^(HEADER|FOOTER)$/.test(ex.tagName) && container !== document.body && container.contains(ex) && ex !== container);
+}
+function findContainer() {
+const score = new Map();
+const add = (el, v) => { if (el && el !== document.documentElement) score.set(el, (score.get(el) || 0) + v); };
+document.querySelectorAll('p,li,blockquote').forEach(p => {
+if (p.closest(EXCL) || !visible(p)) return;
+const len = p.textContent.replace(/\s+/g, ' ').trim().length;
+if (len < 40 || linkDensity(p) > 0.5) return;
+const w = p.tagName === 'LI' ? 0.5 : 1;
+add(p.parentElement, len * w);
+add(p.parentElement && p.parentElement.parentElement, len * w / 2);
+add(p.parentElement && p.parentElement.parentElement && p.parentElement.parentElement.parentElement, len * w / 4);
+});
+let best = null, bestScore = 0;
+score.forEach((v, el) => { if (v > bestScore) { best = el; bestScore = v; } });
+const sem = best && best.closest('article,main,[role=main]');
+return sem || best || document.body;
+}
+function findBlocks() {
+const container = findContainer();
+let lo = null, hi = null;
+if (IS_FABULANG) { // story only: after the title, before the quiz
+lo = document.querySelector('h1');
+hi = Array.from(document.querySelectorAll('h2,h3')).find(h => /quiz/i.test(h.textContent));
+}
+return Array.from(container.querySelectorAll(BLOCKS)).filter(b => {
+if (excluded(b, container) || !visible(b)) return false;
+if (lo && !(lo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+if (hi && !(hi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return false;
+const t = ownText(b).nodes.map(n => n.data).join('');
+if (!/[\p{L}]/u.test(t)) return false;
+if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
+return true;
+});
+}
+function ownText(block) {
+const nodes = [];
+const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+acceptNode: n => {
+const pe = n.parentElement;
+if (!pe || pe.closest(BLOCKS) !== block) return NodeFilter.FILTER_REJECT;
+if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true]')) return NodeFilter.FILTER_REJECT;
+return NodeFilter.FILTER_ACCEPT;
+}
+});
+while (w.nextNode()) nodes.push(w.currentNode);
+return { nodes };
+}
+function wrapBlock(block) {
+if (block.dataset.flrDone) { // already wrapped earlier: collect existing spans
+const map = new Map();
+block.querySelectorAll('.flr-s').forEach(el => {
+if (el.closest(BLOCKS) !== block) return;
+const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
+});
+map.forEach(els => S.sentences.push({ text: els.map(e => e.textContent).join('').replace(/\s+/g, ' ').trim(), els }));
+return;
+}
+const { nodes } = ownText(block);
+let raw = ''; const starts = [];
+nodes.forEach(n => { starts.push(raw.length); raw += n.data; });
+const ranges = sentenceRanges(raw);
+if (!ranges.length) return;
+const base = S.sentences.length;
+ranges.forEach(r => S.sentences.push({ text: raw.slice(r.s, r.e).replace(/\s+/g, ' '), els: [] }));
+nodes.forEach((n, ni) => {
+const ns = starts[ni], ne = ns + n.data.length;
+const frag = document.createDocumentFragment();
+let pos = ns, touched = false;
+ranges.forEach((r, ri) => {
+const s = Math.max(r.s, ns), e = Math.min(r.e, ne);
+if (s >= e) return;
+touched = true;
+if (s > pos) frag.appendChild(document.createTextNode(raw.slice(pos, s)));
+const span = document.createElement('span');
+span.className = 'flr-s';
+span.dataset.k = ri;
+span.textContent = raw.slice(s, e);
+frag.appendChild(span);
+S.sentences[base + ri].els.push(span);
+pos = e;
+});
+if (!touched) return;
+if (pos < ne) frag.appendChild(document.createTextNode(raw.slice(pos, ne)));
+n.parentNode.replaceChild(frag, n);
+});
+block.dataset.flrDone = '1';
+}
+function prepare() {
+S.sentences = [];
+const sel = (window.getSelection && window.getSelection().toString().trim()) || '';
+if (sel.length > 30) {
+sel.split(/\n+/).forEach(line => splitSentences(line).forEach(t => S.sentences.push({ text: t, els: [] })));
+} else {
+findBlocks().forEach(wrapBlock);
+}
+S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
+if (S.cur >= S.sentences.length) S.cur = 0;
+S.url = location.href;
+}
+function scoreVoice(v) {
+let s = 0;
+if (v.lang.toLowerCase().startsWith(LANG)) s += 100;
+if (/premium/i.test(v.name)) s += 30;
+if (/enhanced|natural|neural/i.test(v.name)) s += 20;
+if (/google/i.test(v.name)) s += 10;
+if (/samantha|daniel|serena|karen|moira|ava|zoe|evan|nathan/i.test(v.name)) s += 5;
+if (/en-us|en-gb/i.test(v.lang)) s += 2;
+return s;
+}
+function loadVoices() {
+const all = synth ? synth.getVoices() : [];
+let vs = all.filter(v => v.lang.toLowerCase().startsWith(LANG));
+if (!vs.length) vs = all;
+S.voices = vs.sort((a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name));
+renderVoices();
+}
+function currentVoice() {
+return S.voices.find(v => v.voiceURI === S.voiceURI) || S.voices[0] || null;
+}
+function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } S.waiting = false; }
+function stop() {
+clearTimer();
+S.utter = null;
+S.speaking = false;
+if (synth) synth.cancel();
+update();
+}
+function speak(i) {
+if (!S.sentences.length) return;
+i = Math.max(0, Math.min(S.sentences.length - 1, i));
+clearTimer();
+S.cur = i;
+store.set('pos:' + location.pathname, i);
+if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
+synth.cancel();
+const u = new SpeechSynthesisUtterance(S.sentences[i].text);
+const v = currentVoice();
+if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
+u.rate = S.rate;
+let started = 0;
+u.onstart = () => { started = performance.now(); };
+u.onend = u.onerror = () => {
+if (S.utter !== u) return;
+S.utter = null;
+S.speaking = false;
+if (S.auto && S.cur < S.sentences.length - 1) {
+const dur = started ? performance.now() - started : 2000;
+S.waiting = true;
+S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, Math.max(1200, dur * S.pause));
+}
+update();
+};
+S.utter = u;
+S.speaking = true;
+update();
+setTimeout(() => { if (S.utter === u) { synth.resume(); synth.speak(u); } }, 60);
+}
+const playCur = () => speak(S.cur);
+const next = () => speak(S.cur + 1);
+const prev = () => speak(S.cur - 1);
+function togglePlay() { (S.speaking || S.waiting) ? stop() : playCur(); }
+async function toggleRec() {
+if (S.recording) { S.rec && S.rec.stop(); return; }
+if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Запис голосу не підтримується в цьому браузері.'); return; }
+stop();
+try {
+const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+S.recChunks = [];
+S.rec = new MediaRecorder(stream);
+S.rec.ondataavailable = e => { if (e.data.size) S.recChunks.push(e.data); };
+S.rec.onstop = () => {
+stream.getTracks().forEach(t => t.stop());
+S.recording = false;
+if (S.recUrl) URL.revokeObjectURL(S.recUrl);
+S.recUrl = URL.createObjectURL(new Blob(S.recChunks, { type: S.rec.mimeType || 'audio/webm' }));
+update();
+playMine();
+};
+S.rec.start();
+S.recording = true;
+update();
+} catch (e) {
+alert('Немає доступу до мікрофона: ' + e.message);
+}
+}
+function playMine() { if (S.recUrl) { stop(); new Audio(S.recUrl).play(); } }
+const TARGET = 'uk';
+const trCache = new Map();
+function httpGetJSON(url) {
+if (typeof GM_xmlhttpRequest === 'function') {
+return new Promise((res, rej) => GM_xmlhttpRequest({
+method: 'GET', url,
+onload: r => { try { r.status === 200 ? res(JSON.parse(r.responseText)) : rej(new Error('HTTP ' + r.status)); } catch (e) { rej(e); } },
+onerror: () => rej(new Error('network error')), ontimeout: () => rej(new Error('timeout'))
+}));
+}
+return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+async function translate(text) {
+const key = text.toLowerCase();
+if (trCache.has(key)) return trCache.get(key);
+let result;
+try {
+const j = await httpGetJSON('https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + (IS_FABULANG ? LANG : 'auto') + '&tl=' + TARGET +
+'&dt=t&dt=bd&q=' + encodeURIComponent(text));
+result = {
+main: (j[0] || []).map(x => x && x[0]).filter(Boolean).join(''),
+dict: (j[1] || []).map(d => ({ pos: d[0], terms: (d[1] || []).slice(0, 6) }))
+};
+} catch (e) {
+const j = await httpGetJSON('https://api.mymemory.translated.net/get?langpair=' + LANG + '|' + TARGET + '&q=' + encodeURIComponent(text));
+result = { main: (j.responseData && j.responseData.translatedText) || '', dict: [] };
+}
+if (!result.main) throw new Error('порожня відповідь');
+trCache.set(key, result);
+return result;
+}
+const POS_UK = { noun: 'ім.', verb: 'дієсл.', adjective: 'прикм.', adverb: 'присл.', pronoun: 'займ.', preposition: 'прийм.',
+conjunction: 'спол.', interjection: 'виг.', abbreviation: 'скор.', phrase: 'фраза', prefix: 'преф.', suffix: 'суф.', article: 'арт.' };
+function speakText(text) {
+if (!synth) return;
+stop();
+const u = new SpeechSynthesisUtterance(text);
+const v = currentVoice();
+if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
+u.rate = Math.min(S.rate, 0.9);
+setTimeout(() => { synth.resume(); synth.speak(u); }, 60);
+}
+let pop = null, popReq = 0;
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function hidePop() { if (pop) pop.style.display = 'none'; popReq++; }
+function showPop(text, rect, ctx) {
+ensureStyle();
+if (!pop) {
+pop = h('div', { id: 'flr-pop' });
+document.body.appendChild(pop);
+pop.addEventListener('mousedown', e => e.stopPropagation());
+pop.addEventListener('click', e => {
+const b = e.target.closest('button'); if (!b) return;
+if (b.dataset.a === 'say') speakText(pop.dataset.text);
+if (b.dataset.a === 'close') hidePop();
+if (b.dataset.a === 'save') { saveWord(pop.dataset.text, pop.dataset.tr || '', pop.dataset.ctx || ''); renderSaveBtn(); }
+});
+}
+pop.dataset.text = text;
+pop.dataset.ctx = ctx || '';
+pop.dataset.tr = '';
+pop.innerHTML = `<div class="flr-pop-h"><b>${esc(text)}</b>
+<span><button data-a="say" title="Вимова">🔊</button><button data-a="close" title="Закрити">✕</button></span></div>
+<div class="flr-pop-b">перекладаю…</div>
+<div class="flr-pop-f"><button data-a="save" class="flr-save"></button></div>`;
+renderSaveBtn();
+pop.style.display = 'block';
+placePop(rect);
+const my = ++popReq;
+translate(text).then(r => {
+if (my !== popReq) return;
+pop.dataset.tr = r.main;
+updateWordTr(text, r.main);
+let html = `<div class="flr-pop-main">${esc(r.main)}</div>`;
+if (r.dict.length) {
+html += r.dict.map(d => `<div class="flr-pop-d"><i>${esc(POS_UK[d.pos] || d.pos)}</i> ${d.terms.map(esc).join(', ')}</div>`).join('');
+}
+pop.querySelector('.flr-pop-b').innerHTML = html;
+placePop(rect);
+}).catch(e => {
+if (my !== popReq) return;
+pop.querySelector('.flr-pop-b').textContent = 'Не вдалося перекласти (' + e.message + ').';
+});
+}
+function placePop(rect) {
+const w = pop.offsetWidth, ht = pop.offsetHeight;
+let left = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
+const panelTop = panel && panel.style.display !== 'none' ? panel.getBoundingClientRect().top : window.innerHeight;
+let top = rect.bottom + 8;
+if (top + ht > panelTop - 8) top = Math.max(8, rect.top - ht - 8);
+pop.style.left = left + 'px';
+pop.style.top = top + 'px';
+}
+function onMouseUp(e) {
+if (!IS_FABULANG && !(panel && panel.style.display !== 'none')) return;
+if (e.target.closest && e.target.closest('#flr-panel,#flr-pop,#flr-launch')) return;
+setTimeout(() => {
+const sel = window.getSelection();
+const text = sel ? sel.toString().replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+if (!text || text.length > 300 || !/\p{L}/u.test(text)) { hidePop(); return; }
+const rect = sel.getRangeAt(0).getBoundingClientRect();
+showPop(text, rect, contextOf(sel));
+}, 10);
+}
+function initTranslator() {
+document.addEventListener('mouseup', onMouseUp);
+document.addEventListener('mousedown', e => { if (!(e.target.closest && e.target.closest('#flr-pop'))) hidePop(); });
+window.addEventListener('scroll', hidePop, { passive: true });
+}
+function updateSentenceTr() {
+if (!els.tr) return;
+els.tr.style.display = S.showTr && S.sentences.length ? '' : 'none';
+if (!S.showTr || !S.sentences.length || S.trFor === S.cur) return;
+const i = S.cur; S.trFor = i;
+els.tr.textContent = '…';
+translate(S.sentences[i].text)
+.then(r => { if (S.trFor === i) els.tr.textContent = r.main; })
+.catch(e => { if (S.trFor === i) els.tr.textContent = 'Не вдалося перекласти (' + e.message + ').'; });
+}
+function toggleTr() { S.showTr = !S.showTr; store.set('showTr', S.showTr); S.trFor = -1; update(); }
+const GM_OK = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
+const loadWords = () => { try { return GM_OK ? JSON.parse(GM_getValue('words', '[]')) : store.get('words', []); } catch (e) { return []; } };
+const saveWords = list => { if (GM_OK) GM_setValue('words', JSON.stringify(list)); else store.set('words', list); };
+const findWord = (list, w) => list.findIndex(x => x.w.toLowerCase() === w.toLowerCase());
+if (GM_OK) { // move words saved by older versions (per-site storage) into the shared list, once
+const old = store.get('words', []);
+if (old.length) {
+const list = loadWords();
+old.forEach(o => { if (findWord(list, o.w) < 0) list.push(o); });
+saveWords(list);
+try { localStorage.removeItem('flr-words'); } catch (e) {}
+}
+}
+function storyTitle() {
+const h1 = document.querySelector('h1');
+return h1 ? h1.textContent.replace(/^\s*(story|історія)\s*:\s*/i, '').trim() : document.title;
+}
+function contextOf(sel) {
+let n = sel.anchorNode; if (!n) return '';
+const el = n.nodeType === 1 ? n : n.parentElement; if (!el) return '';
+const s = el.closest('.flr-s');
+const known = s && S.sentences[+s.dataset.i];
+let t = known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textContent;
+t = t.replace(/\s+/g, ' ').trim();
+return t.length > 300 ? t.slice(0, 300) + '…' : t;
+}
+function saveWord(w, tr, ctx) {
+const list = loadWords();
+const item = { w, tr, ctx, story: storyTitle(), url: location.href, t: Date.now() };
+const i = findWord(list, w);
+if (i >= 0) list[i] = Object.assign(list[i], { tr: tr || list[i].tr, ctx: ctx || list[i].ctx });
+else list.push(item);
+saveWords(list);
+update();
+}
+function updateWordTr(w, tr) {
+const list = loadWords(); const i = findWord(list, w);
+if (i >= 0 && !list[i].tr) { list[i].tr = tr; saveWords(list); update(); }
+}
+function removeWord(i) { const list = loadWords(); list.splice(i, 1); saveWords(list); update(); }
+function renderSaveBtn() {
+const b = pop && pop.querySelector('.flr-save'); if (!b) return;
+const saved = findWord(loadWords(), pop.dataset.text) >= 0;
+b.textContent = saved ? '✓ У списку' : '➕ У список';
+b.classList.toggle('flr-saved', saved);
+}
+function wordsAsPrompt() {
+const list = loadWords();
+const lines = list.map((x, k) => `${k + 1}. ${x.w}${x.tr ? ' — ' + x.tr : ''}` +
+(x.ctx ? `\n   Контекст: ${x.ctx}${x.story ? ' (' + x.story + ')' : ''}` : ''));
+return 'Додай ці слова й фрази в мою Anki-колоду English. Розпиши кожне з прикладами; речення, де я їх зустрів, — нижче.\n\n' + lines.join('\n');
+}
+async function copyWords() {
+const text = wordsAsPrompt();
+let ok = false;
+try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:-1000px';
+document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove();
+}
+const b = panel.querySelector('[data-a=copy]');
+b.textContent = ok ? '✓ Скопійовано — встав у чат' : 'Не вдалося скопіювати';
+setTimeout(() => { b.textContent = '📋 Копіювати для AI'; }, 2500);
+}
+function clearWords() {
+const n = loadWords().length; if (!n) return;
+if (confirm('Очистити список (' + n + ' слів)?')) { saveWords([]); update(); renderSaveBtn(); }
+}
+function toggleList() { S.showList = !S.showList; update(); }
+function renderList() {
+if (!els.list) return;
+const list = loadWords();
+els.listBtn.textContent = `📒 Мої слова (${list.length})`;
+els.listBtn.classList.toggle('flr-on', !!S.showList);
+els.list.style.display = S.showList ? '' : 'none';
+if (!S.showList) return;
+els.listItems.innerHTML = list.length ? list.map((x, i) =>
+`<div class="flr-li"><div><b>${esc(x.w)}</b>${x.tr ? ' — ' + esc(x.tr) : ''}<div class="flr-li-c">${esc(x.ctx || '')}</div></div>` +
+`<button data-del="${i}" title="Прибрати">✕</button></div>`).reverse().join('')
+: '<div class="flr-li-c">Поки порожньо. Двічі клікни по слову в тексті → «➕ У список».</div>';
+}
+const CSS = `
+.flr-s{cursor:pointer;border-radius:4px;transition:background .15s;padding:1px 0}
+.flr-s:hover{background:rgba(255,214,0,.22)}
+.flr-s.flr-cur{background:#ffe066;color:#111;box-shadow:0 0 0 2px #ffe066}
+#flr-launch{position:fixed;right:18px;bottom:18px;z-index:2147483646;border:0;border-radius:999px;padding:12px 16px;
+background:#1f6feb;color:#fff;font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer}
+#flr-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;width:min(760px,calc(100vw - 20px));
+background:#16181d;color:#eee;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font:14px/1.35 system-ui,sans-serif;padding:12px 14px}
+#flr-panel *{box-sizing:border-box;font-family:inherit}
+#flr-panel .flr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;color:#9aa4b2;font-size:12px}
+#flr-panel .flr-text{font-size:17px;color:#fff;min-height:2.6em;max-height:5.4em;overflow:auto;margin-bottom:10px}
+#flr-panel .flr-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#flr-panel button{background:#2b2f37;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:7px 11px;font-size:14px;cursor:pointer}
+#flr-panel button:hover{background:#353a44}
+#flr-panel button.flr-main{background:#1f6feb;border-color:#1f6feb;min-width:96px}
+#flr-panel button.flr-on{background:#2ea043;border-color:#2ea043}
+#flr-panel button.flr-rec{background:#d1242f;border-color:#d1242f}
+#flr-panel button:disabled{opacity:.4;cursor:default}
+#flr-panel select{background:#2b2f37;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:6px;max-width:210px}
+#flr-panel label{display:flex;align-items:center;gap:5px;color:#c9d1d9;font-size:13px}
+#flr-panel input[type=range]{width:80px}
+#flr-panel .flr-x{background:none;border:0;color:#9aa4b2;font-size:18px;padding:0 4px}
+#flr-panel .flr-keys{margin-top:8px;color:#7d8590;font-size:11.5px}
+#flr-panel .flr-sep{flex:1}
+#flr-panel .flr-tr{font-size:14.5px;color:#9ecbff;margin:-4px 0 10px}
+#flr-pop{position:fixed;z-index:2147483647;display:none;max-width:340px;min-width:180px;background:#fff;color:#1d1f23;
+border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:9px 11px;font:14px/1.4 system-ui,sans-serif}
+#flr-pop .flr-pop-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+#flr-pop .flr-pop-h b{font-size:15px}
+#flr-pop button{background:none;border:0;cursor:pointer;font-size:15px;padding:2px 4px;color:#57606a}
+#flr-pop .flr-pop-main{font-size:16px;font-weight:600;color:#0b57d0}
+#flr-pop .flr-pop-d{margin-top:3px;color:#424a53}
+#flr-pop .flr-pop-d i{color:#8c959f;margin-right:3px}
+#flr-pop .flr-pop-f{margin-top:7px;border-top:1px solid #eaeef2;padding-top:6px}
+#flr-pop .flr-save{font-size:13.5px;color:#0b57d0;font-weight:600;padding:2px 0}
+#flr-pop .flr-save.flr-saved{color:#1a7f37}
+#flr-panel .flr-list{margin-top:10px;border-top:1px solid #30363d;padding-top:8px}
+#flr-panel .flr-items{max-height:32vh;overflow:auto;margin-top:6px}
+#flr-panel .flr-li{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid #262a31}
+#flr-panel .flr-li button{background:none;border:0;color:#9aa4b2;padding:0 4px}
+#flr-panel .flr-li-c{color:#8b949e;font-size:12.5px}
+`;
+let panel, launch, els = {};
+function h(tag, attrs, html) {
+const e = document.createElement(tag);
+Object.entries(attrs || {}).forEach(([k, v]) => (k === 'class' ? (e.className = v) : e.setAttribute(k, v)));
+if (html != null) e.innerHTML = html;
+return e;
+}
+function buildUI() {
+ensureStyle();
+panel = h('div', { id: 'flr-panel' });
+panel.innerHTML = `
+<div class="flr-top"><span><span class="flr-count"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
+<button class="flr-x" title="Закрити (Esc двічі)">✕</button></div>
+<div class="flr-text"></div>
+<div class="flr-tr" style="display:none"></div>
+<div class="flr-row">
+<button data-a="prev" title="Попереднє (←)">⏮</button>
+<button data-a="play" class="flr-main" title="Слухати / повторити (Пробіл)">▶ Слухати</button>
+<button data-a="next" title="Наступне (→)">⏭</button>
+<button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)">Авто-пауза</button>
+<button data-a="rec" title="Записати себе (M)">🎙 Записати себе</button>
+<button data-a="mine" title="Прослухати свій запис (P)">▶ Мій запис</button>
+<button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦 Переклад</button>
+<button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
+</div>
+<div class="flr-row" style="margin-top:8px">
+<label>Голос <select data-a="voice"></select></label>
+<label>Швидкість <input type="range" data-a="rate" min="0.5" max="1.3" step="0.05"><span class="flr-rate"></span></label>
+<label title="Скільки часу лишати на повторення в авто-режимі (× довжина речення)">Пауза <input type="range" data-a="pause" min="1" max="3" step="0.25"><span class="flr-pause"></span></label>
+</div>
+<div class="flr-list" style="display:none">
+<div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
+<div class="flr-items"></div>
+</div>
+<div class="flr-keys">Пробіл — слухати/повторити · ← → — речення · A — авто-пауза · M — запис · P — мій запис · T — переклад речення · клік по реченню — почати з нього · подвійний клік / виділення — переклад слова · L — мої слова</div>`;
+document.body.appendChild(panel);
+els = {
+count: panel.querySelector('.flr-count'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
+tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
+list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
+play: panel.querySelector('[data-a=play]'), auto: panel.querySelector('[data-a=auto]'), rec: panel.querySelector('[data-a=rec]'),
+mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'),
+rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
+pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause')
+};
+els.rate.value = S.rate; els.pause.value = S.pause;
+panel.addEventListener('click', e => {
+const b = e.target.closest('button'); if (!b) return;
+if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
+if (b.classList.contains('flr-x')) return close();
+({ prev, next, play: togglePlay, auto: toggleAuto, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
+b.blur();
+});
+els.voice.addEventListener('change', () => { S.voiceURI = els.voice.value; store.set('voice', S.voiceURI); playCur(); els.voice.blur(); });
+els.rate.addEventListener('input', () => { S.rate = +els.rate.value; store.set('rate', S.rate); update(); });
+els.rate.addEventListener('change', () => { playCur(); els.rate.blur(); });
+els.pause.addEventListener('input', () => { S.pause = +els.pause.value; store.set('pause', S.pause); update(); });
+els.pause.addEventListener('change', () => els.pause.blur());
+let clickTimer = null;
+document.addEventListener('click', e => {
+const s = e.target.closest && e.target.closest('.flr-s');
+if (!s || !panel || panel.style.display === 'none') return;
+if (e.target.closest('a,button,input,label,summary')) return; // keep links and controls working
+clearTimeout(clickTimer);
+if (e.detail > 1) return;
+clickTimer = setTimeout(() => {
+if (String(window.getSelection && window.getSelection()).trim()) return; // user is selecting a word
+speak(+s.dataset.i);
+}, 280);
+});
+document.addEventListener('keydown', onKey, true);
+if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices); }
+}
+let lastEsc = 0;
+function onKey(e) {
+if (!panel || panel.style.display === 'none') return;
+const t = e.target;
+if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return;
+if (e.metaKey || e.ctrlKey || e.altKey) return;
+const k = e.key;
+let handled = true;
+if (k === ' ' || k === 'Spacebar') (S.speaking || S.waiting) ? stop() : playCur();
+else if (k === 'ArrowRight') next();
+else if (k === 'ArrowLeft') prev();
+else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
+else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
+else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
+else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
+else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
+else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
+else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
+else handled = false;
+if (handled) { e.preventDefault(); e.stopPropagation(); }
+}
+function toggleAuto() {
+S.auto = !S.auto; store.set('auto', S.auto);
+if (!S.auto) clearTimer();
+update();
+}
+function renderVoices() {
+if (!els.voice) return;
+els.voice.innerHTML = '';
+S.voices.forEach(v => {
+const o = document.createElement('option');
+o.value = v.voiceURI; o.textContent = `${v.name} (${v.lang})`;
+els.voice.appendChild(o);
+});
+const v = currentVoice(); if (v) els.voice.value = v.voiceURI;
+}
+function update() {
+if (!panel) return;
+const n = S.sentences.length;
+els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}` : 'Текст не знайдено';
+els.text.textContent = n ? S.sentences[S.cur].text : 'Не вдалося знайти текст історії. Виділи потрібний текст мишкою і натисни кнопку/закладку ще раз.';
+els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
+els.play.textContent = (S.speaking || S.waiting) ? '■ Стоп' : '▶ Слухати';
+els.auto.classList.toggle('flr-on', S.auto);
+els.rec.classList.toggle('flr-rec', S.recording);
+els.rec.textContent = S.recording ? '■ Стоп запис' : '🎙 Записати себе';
+els.mine.disabled = !S.recUrl;
+els.rateV.textContent = S.rate.toFixed(2) + '×';
+els.pauseV.textContent = S.pause + '×';
+els.trBtn.classList.toggle('flr-on', S.showTr);
+renderList();
+updateSentenceTr();
+S.sentences.forEach((s, i) => s.els.forEach(el => el.classList.toggle('flr-cur', i === S.cur)));
+const el = n && S.sentences[S.cur].els[0];
+if (el && (S.speaking || S.waiting)) {
+const r = el.getBoundingClientRect();
+const bottomLimit = window.innerHeight - panel.offsetHeight - 30;
+if (r.top < 60 || r.bottom > bottomLimit) window.scrollBy({ top: r.top - window.innerHeight * 0.3, behavior: 'smooth' });
+}
+}
+function open() {
+if (!panel) buildUI();
+if (S.url !== location.href || !S.sentences.length || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) {
+stop();
+S.cur = store.get('pos:' + location.pathname, 0);
+prepare();
+}
+panel.style.display = '';
+if (launch) launch.style.display = 'none';
+update();
+}
+function close() {
+stop();
+if (S.recording && S.rec) S.rec.stop();
+hidePop();
+if (panel) panel.style.display = 'none';
+S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur')));
+if (launch) launch.style.display = '';
+}
+function ensureStyle() {
+if (document.getElementById('flr-style')) return;
+const st = h('style', { id: 'flr-style' }); st.textContent = CSS; (document.head || document.documentElement).appendChild(st);
+}
+function addLauncher() {
+ensureStyle();
+launch = h('button', { id: 'flr-launch', title: 'Слухати історію по реченнях' }, '🎧 Shadow Reader');
+launch.addEventListener('click', open);
+document.body.appendChild(launch);
+}
+window.__flr = { version: VERSION, open, close, splitSentences, translate, _state: S };
+initTranslator();
+if (/*LAUNCHER*/false) {
+if (IS_FABULANG && /\/stories\//.test(location.pathname)) addLauncher();
+document.addEventListener('keydown', e => {
+if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyL') { e.preventDefault(); open(); }
+}, true);
+if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('🎧 Shadow Reader (Alt+Shift+L)', open);
+} else open();
+})();
