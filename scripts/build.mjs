@@ -1,4 +1,5 @@
-// Builds from src/: dist/ (Tampermonkey userscript, bookmarklet) and docs/index.html (install page for GitHub Pages).
+// Builds from src/: dist/ (Tampermonkey userscript) and docs/ for GitHub Pages: index.html (install page)
+// and shadow-reader.js (the app script the bookmarklet loader injects).
 // Usage: node scripts/build.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,6 +15,7 @@ if (!src.includes('/*LAUNCHER*/false')) throw new Error('LAUNCHER marker not fou
 
 const REPO = 'https://github.com/YuraRavaR/shadow-reader';
 const RAW = 'https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js';
+const PAGES_SCRIPT = 'https://yuraravar.github.io/shadow-reader/shadow-reader.js';
 
 const header = `// ==UserScript==
 // @name         Shadow Reader
@@ -39,14 +41,23 @@ const header = `// ==UserScript==
 // userscript: shows a launcher button on Fabulang stories, Alt+Shift+L / Tampermonkey menu elsewhere
 const userscript = header + src.replace('/*LAUNCHER*/false', 'true');
 
-// bookmarklet: opens the panel right away; drop comments and indentation to keep the URL shorter
-const minified = src
+// script served by Pages for the bookmarklet: opens the panel right away; comments and indentation dropped
+const pagesScript = src
   .replace(/^\/\*[\s\S]*?\*\/\n/m, '')
   .split('\n')
   .map(l => l.trim())
   .filter(l => l && !l.startsWith('//'))
-  .join('\n');
-const bookmarklet = 'javascript:' + encodeURIComponent(minified);
+  .join('\n') + '\n';
+
+// bookmarklet: a short loader, so one bookmark always runs the version currently on Pages.
+// Already loaded by it on this page -> just reopen the panel; otherwise inject the script
+// (the timestamp beats the ~10 min Pages cache). Any other Shadow Reader instance on the page
+// (an old self-contained bookmarklet, the userscript) is handed over to the fresh script.
+const loader = `(function(){var f=window.__flr,s=document.getElementById('flr-script');`
+  + `if(f&&s){f.open();return}if(s)s.remove();`
+  + `s=document.createElement('script');s.id='flr-script';`
+  + `s.src='${PAGES_SCRIPT}?t='+Date.now();(document.head||document.documentElement).appendChild(s)})()`;
+const bookmarklet = 'javascript:' + loader;
 
 const escAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const escText = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -58,7 +69,7 @@ const install = readFileSync(join(root, 'src/install.template.html'), 'utf8')
 
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/shadow-reader.user.js'), userscript);
-writeFileSync(join(root, 'dist/bookmarklet.txt'), bookmarklet);
 mkdirSync(join(root, 'docs'), { recursive: true });
 writeFileSync(join(root, 'docs/index.html'), install); // GitHub Pages install page
-console.log(`Shadow Reader v${version}: userscript ${userscript.length} B, bookmarklet ${bookmarklet.length} B`);
+writeFileSync(join(root, 'docs/shadow-reader.js'), pagesScript); // injected by the bookmarklet loader
+console.log(`Shadow Reader v${version}: userscript ${userscript.length} B, Pages script ${pagesScript.length} B, bookmarklet ${bookmarklet.length} B`);

@@ -28,8 +28,9 @@ No accounts and no servers: text-to-speech runs in the browser, translation uses
 [`dist/shadow-reader.user.js`](https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js) — Tampermonkey offers to install it.
 On Fabulang stories a 🎧 button appears; on any other page press `Alt/⌥ + Shift + L` or use the Tampermonkey menu.
 
-**Bookmarklet.** Open the [install page](https://yuraravar.github.io/shadow-reader/) and drag the button to your bookmarks bar.
-Click the bookmark on any page.
+**Bookmarklet (auto-updates).** Open the [install page](https://yuraravar.github.io/shadow-reader/) and drag the button to your bookmarks bar.
+Click the bookmark on any page. The bookmark is a short loader that runs the latest version from GitHub Pages, so you never
+have to replace it (a bookmark made before v1.6 holds a frozen copy of the app — replace it once).
 
 > 💡 The most natural voices are the free *Premium* / *Enhanced* ones. On macOS: System Settings → Accessibility →
 > Spoken Content → System Voice → Manage Voices… → English (e.g. *Zoe (Premium)*), then restart the browser.
@@ -58,10 +59,10 @@ npx playwright install chromium
 npm test          # builds dist/ and docs/, then runs the Playwright tests
 ```
 
-- `src/shadow-reader.js` — the whole app (no dependencies); `scripts/build.mjs` turns it into the userscript, the bookmarklet and the install page.
+- `src/shadow-reader.js` — the whole app (no dependencies); `scripts/build.mjs` turns it into the userscript, the install page and the script the bookmarklet loads from Pages (`docs/shadow-reader.js`).
 - `tests/` — Playwright Test specs. Speech synthesis and translation APIs are replaced with fakes
   (`tests/helpers/fixtures.ts`), pages are served from `tests/fixtures/` via `page.route`.
-- Built files in `dist/` and `docs/index.html` are committed (Tampermonkey and GitHub Pages install from them); CI checks they are up to date.
+- Built files in `dist/`, `docs/index.html` and `docs/shadow-reader.js` are committed (Tampermonkey and GitHub Pages install from them); CI checks they are up to date.
 
 ## License
 

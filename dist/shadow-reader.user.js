@@ -20,7 +20,7 @@
 /*
  * Shadow Reader — listen to any text sentence by sentence, repeat it, record yourself,
  * translate words into Ukrainian and collect them for Anki.
- * Source of both the userscript and the bookmarklet (see scripts/build.mjs).
+ * Source of both the userscript and the script the bookmarklet loads (see scripts/build.mjs).
  * Note: the internal "flr" prefix (CSS ids, storage keys) is kept from the first version
  * so that saved settings and words survive updates.
  */

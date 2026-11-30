@@ -3,9 +3,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(__dirname, '..', '..');
-const dist = (f: string) => readFileSync(join(root, 'dist', f), 'utf8');
-export const USERSCRIPT = dist('shadow-reader.user.js');
-export const BOOKMARKLET = decodeURIComponent(dist('bookmarklet.txt').slice('javascript:'.length));
+const built = (f: string) => readFileSync(join(root, f), 'utf8');
+export const USERSCRIPT = built('dist/shadow-reader.user.js');
+
+const INSTALL_PAGE = built('docs/index.html');
+const unescHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+const capture = (text: string, re: RegExp, what: string) => {
+  const m = text.match(re);
+  if (!m) throw new Error(`${what} not found`);
+  return m[1];
+};
+/** The bookmarklet exactly as the install page offers it: the href of the draggable button. */
+export const BOOKMARKLET_URL = unescHtml(capture(INSTALL_PAGE, /<a class="bm" href="([^"]*)"/, 'bookmarklet button in docs/index.html'));
+/** …and as the "paste it manually" box shows it. */
+export const BOOKMARKLET_TEXT = unescHtml(capture(INSTALL_PAGE, /<textarea[^>]*>([^<]*)<\/textarea>/, 'bookmarklet box in docs/index.html'));
+const LOADER = decodeURIComponent(BOOKMARKLET_URL.replace(/^javascript:/, ''));
+/** Where the loader fetches the app from (GitHub Pages); tests serve docs/shadow-reader.js instead. */
+const PAGES_SCRIPT = capture(LOADER, /'(https:[^'?]+)\?/, 'Pages script URL in the loader');
 
 export const URLS = {
   fabulang: 'https://www.fabulang.com/en/en/stories/b1-just-be-confident',
@@ -62,14 +76,31 @@ ${script}
 }
 
 export class Reader {
+  /** How many times the page requested the app script from Pages. */
+  scriptRequests = 0;
+  private pagesRouted = false;
+
   constructor(readonly page: Page) {}
 
   async open(site: Site) {
     await this.page.route(URLS[site], r => r.fulfill({ path: join(__dirname, '..', 'fixtures', FIXTURE[site]), contentType: 'text/html; charset=utf-8' }));
     await this.page.goto(URLS[site]);
   }
-  /** Runs the bookmarklet build (opens the panel immediately). */
-  runBookmarklet() { return this.page.evaluate(BOOKMARKLET); }
+  /**
+   * Clicks the bookmarklet: runs the loader from the install page, with the Pages script
+   * served from the local build, and waits until the panel is open (loading is asynchronous).
+   */
+  async runBookmarklet() {
+    if (!this.pagesRouted) {
+      this.pagesRouted = true;
+      await this.page.route(u => u.origin + u.pathname === PAGES_SCRIPT, r => { // any query string
+        this.scriptRequests++;
+        return r.fulfill({ path: join(root, 'docs', 'shadow-reader.js'), contentType: 'text/javascript; charset=utf-8' });
+      });
+    }
+    await this.page.evaluate(LOADER);
+    await expect(this.panel.locator('.flr-top')).toBeVisible();
+  }
   /** Runs the userscript build (launcher / hotkey mode). */
   runUserscript(script = USERSCRIPT) { return this.page.evaluate(script); }
 
