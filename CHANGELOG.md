@@ -2,6 +2,12 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.9.0 — 2026-11-30
+
+- New «Спершу повільно» toggle (🐢 / S): hear each sentence at 0.7× first, then, after a short pause, at the speed set on the slider; your choice is remembered.
+- It works in every mode and every way a sentence plays: Space, arrows, a click on a sentence, auto-pause and Tab in «Диктант». With the slider at 0.7× or lower you hear the sentence once.
+- With auto-pause on, the pause to repeat comes after the normal-speed pass and is as long as without the slow pass.
+
 ## 1.8.0 — 2026-11-30
 
 - New «Диктант» mode: listen to a sentence, type what you heard and press Enter to see which words you missed or misspelled.

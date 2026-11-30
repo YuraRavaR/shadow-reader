@@ -4,15 +4,14 @@ Ideas for future versions, grouped by what they train.
 
 ## Next
 
-The next version: **Slow, then normal speed** (see *Pronunciation*).
-
-Everything below is not in priority order.
+No version is planned yet. Everything below is not in priority order.
 
 ## Pronunciation
 
 - [ ] **Pronunciation check.** Say the sentence out loud; speech recognition (Web Speech API) compares what it heard with the text and highlights words it missed or heard differently — e.g. *confident* turns red if it was unclear. Feedback on whether you'd be understood, not just a recording to listen to. Chrome only; audio is sent to Google for recognition, so the check is opt-in and the UI says so.
 - [ ] **Transcription and real pronunciation in the translation popup.** Show IPA (e.g. /ˈkɒnfɪdənt/) and 🇬🇧 / 🇺🇸 buttons with recordings of real speakers from a free dictionary API (dictionaryapi.dev). More reliable than synthesized speech for single words.
-- [ ] **Slow, then normal speed.** Play the sentence at 0.7× first, then at normal speed. Optionally split long sentences into chunks at commas to repeat them part by part.
+- [x] **Slow, then normal speed.** Play the sentence at 0.7× first, then at normal speed (done in v1.9).
+- [ ] **Split long sentences at commas.** Split a long sentence into chunks at commas to repeat it part by part.
 
 ## Listening
 
