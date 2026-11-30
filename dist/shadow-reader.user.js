@@ -59,6 +59,7 @@
     cur: store.get('pos:' + location.pathname, 0),
     rate: store.get('rate', 0.9),
     auto: store.get('auto', false),
+    slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
     pause: store.get('pause', 1.5),
     voiceURI: store.get('voice', ''),
     mode: Object.prototype.hasOwnProperty.call(MODES, savedMode) ? savedMode : 'reading',
@@ -251,6 +252,7 @@
   }
 
   // ---------- playback ----------
+  const SLOW_RATE = 0.7, SLOW_GAP = 600; // «Спершу повільно»: the slow pass's rate, the pause before the normal pass (ms)
   function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } S.waiting = false; }
 
   function stop() {
@@ -270,15 +272,24 @@
     store.set('pos:' + location.pathname, i);
     if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
     synth.cancel();
+    S.speaking = true; // also through the pause between the slow and the normal pass
+    if (!S.slowFirst || S.rate <= SLOW_RATE) return speakPass(i, S.rate);
+    speakPass(i, SLOW_RATE, () => { S.timer = setTimeout(() => { S.timer = null; speakPass(i, S.rate); }, SLOW_GAP); });
+  }
+
+  // one reading of sentence i at `rate`; then `after()` (the slow pass: the normal one follows), or the end of playback.
+  // Stop or another sentence drops the utterance (S.utter) and the pause timer, so nothing follows.
+  function speakPass(i, rate, after) {
     const u = new SpeechSynthesisUtterance(S.sentences[i].text);
     const v = currentVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
-    u.rate = S.rate;
+    u.rate = rate;
     let started = 0;
     u.onstart = () => { started = performance.now(); };
     u.onend = u.onerror = () => {
       if (S.utter !== u) return;
       S.utter = null;
+      if (after) return after();
       S.speaking = false;
       if (S.auto && !dictating() && S.cur < S.sentences.length - 1) { // «Диктант» ignores auto-pause (the setting is kept)
         const dur = started ? performance.now() - started : 2000;
@@ -288,7 +299,6 @@
       update();
     };
     S.utter = u;
-    S.speaking = true;
     update();
     // small delay: Chrome sometimes drops an utterance queued right after cancel()
     setTimeout(() => { if (S.utter === u) { synth.resume(); synth.speak(u); } }, 60);
@@ -688,6 +698,7 @@
         <button data-a="next" title="Наступне (→)">⏭</button>
         <button data-a="reveal" title="Показати текст (V)">👁</button>
         <button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)">Авто-пауза</button>
+        <button data-a="slow" title="Спершу повільно: кожне речення спершу на 0.7×, потім на твоїй швидкості (S)">🐢</button>
         <button data-a="rec" title="Записати себе (M)">🎙 Записати себе</button>
         <button data-a="mine" title="Прослухати свій запис (P)">▶ Мій запис</button>
         <button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦 Переклад</button>
@@ -710,7 +721,8 @@
       count: panel.querySelector('.flr-count'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
       tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
-      play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'), rec: panel.querySelector('[data-a=rec]'),
+      play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
+      slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=rec]'),
       mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
       keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
       result: panel.querySelector('.flr-result'), orig: panel.querySelector('.flr-orig'),
@@ -723,7 +735,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
       if (b.classList.contains('flr-x')) return close();
-      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
+      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
       b.blur();
     });
     els.input.addEventListener('keydown', e => {
@@ -770,6 +782,7 @@
     else if (k === 'ArrowRight') next();
     else if (k === 'ArrowLeft') prev();
     else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
+    else if (k === 's' || k === 'S' || k === 'і' || k === 'І') toggleSlow();
     else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
     else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
     else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
@@ -796,12 +809,15 @@
     update();
   }
 
+  // «Спершу повільно»: applies from the next playback
+  function toggleSlow() { S.slowFirst = !S.slowFirst; store.set('slowFirst', S.slowFirst); update(); }
+
   // the shortcut hint line under the panel, for the current mode
   function keysHint() {
     const inDictation = dictating();
     return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
       hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !inDictation && 'A — авто-пауза',
-      'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
+      'S — спершу повільно', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
       'подвійний клік / виділення — переклад слова', 'L — мої слова'].filter(Boolean).join(' · ');
   }
 
@@ -836,6 +852,7 @@
     els.play.textContent = (S.speaking || S.waiting) ? '■ Стоп' : '▶ Слухати';
     els.auto.classList.toggle('flr-on', S.auto && !dictating());
     els.auto.disabled = dictating();
+    els.slow.classList.toggle('flr-on', S.slowFirst);
     els.rec.classList.toggle('flr-rec', S.recording);
     els.rec.textContent = S.recording ? '■ Стоп запис' : '🎙 Записати себе';
     els.mine.disabled = !S.recUrl;
