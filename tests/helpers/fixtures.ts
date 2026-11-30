@@ -157,7 +157,7 @@ export class Reader {
    * `['ok:I'd', 'missing:love', 'extra:very', 'typo:wrk→work']`.
    */
   result() {
-    return this.page.locator('#flr-panel .flr-res .flr-w').evaluateAll(els => els.map(el => {
+    return this.page.locator('#flr-panel .flr-result .flr-w').evaluateAll(els => els.map(el => {
       const kind = ['ok', 'missing', 'extra', 'typo'].find(k => el.classList.contains('flr-' + k));
       if (kind !== 'typo') return `${kind}:${el.textContent}`;
       return `typo:${el.querySelector('.flr-bad')!.textContent}→${el.querySelector('.flr-fix')!.textContent}`;

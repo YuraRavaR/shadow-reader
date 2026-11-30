@@ -35,12 +35,32 @@ test.describe('Practice mode «Диктант»', () => {
     expect(await reader.result()).toEqual([
       'typo:I→I\'d', 'ok:love', 'ok:to', 'typo:wrk→work', 'extra:very', 'ok:there', 'missing:Alan', 'ok:whispered',
     ]);
-    const style = (sel: string) => page.locator(`#flr-panel .flr-res ${sel}`).first()
+    const style = (sel: string) => page.locator(`#flr-panel .flr-result ${sel}`).first()
       .evaluate(el => ({ color: getComputedStyle(el).color, line: getComputedStyle(el).textDecorationLine }));
     expect(await style('.flr-ok')).toMatchObject({ color: 'rgb(63, 185, 80)' });
     expect(await style('.flr-missing')).toMatchObject({ line: 'line-through' });
     expect(await style('.flr-extra')).toMatchObject({ color: 'rgb(248, 81, 73)' });
     expect(await style('.flr-bad')).toMatchObject({ color: 'rgb(248, 81, 73)' });
+  });
+
+  test('a misspelling pairs with the most similar removed word; dashes and hyphens separate words', async ({ reader, page }) => {
+    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.dictation.press('Escape');
+    for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight');
+    await expect(reader.counter).toHaveText('Речення 4 / 8');
+    await reader.dictation.fill('Alan rang bel outside the tall—office building');
+    await reader.dictation.press('Enter');
+    expect(await reader.result()).toEqual([
+      'ok:Alan', 'ok:rang', 'missing:the', 'typo:bel→bell', 'ok:outside', 'ok:the', 'ok:tall', 'ok:office', 'ok:building',
+    ]);
+  });
+
+  test('the sentence translation (T) stays hidden until the check', async ({ reader, page }) => {
+    await page.keyboard.press('t');
+    await reader.mode.selectOption({ label: 'Диктант' });
+    await expect(reader.translation).toBeHidden();
+    await reader.dictation.press('Enter');
+    await expect(reader.translation).toHaveText(`[uk] ${FIRST}`);
   });
 
   test('a second Enter plays the next sentence with an empty field; going back starts empty too', async ({ reader, page }) => {
@@ -86,6 +106,22 @@ test.describe('Practice mode «Диктант»', () => {
     await expect(reader.panel).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await expect(reader.counter).toHaveText('Речення 2 / 8');
+    await page.keyboard.press('ArrowRight'); // the field stays left until you click it
+    await expect(reader.counter).toHaveText('Речення 3 / 8');
+    await expect(reader.dictation).toHaveValue('');
+  });
+
+  test('on the last sentence a second Enter keeps the result', async ({ reader, page }) => {
+    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.dictation.press('Escape');
+    await reader.sentence(7).click();
+    await expect(reader.counter).toHaveText('Речення 8 / 8');
+    await reader.dictation.fill('so can I');
+    await reader.dictation.press('Enter');
+    await reader.dictation.press('Enter');
+    await expect(reader.counter).toHaveText('Речення 8 / 8');
+    expect(await reader.result()).toEqual(['ok:So', 'ok:can', 'ok:I']);
+    await expect(reader.dictation).toHaveValue('so can I');
   });
 
   test('V gives up: checks what was typed and shows the original; 👁 does the same with an empty field', async ({ reader, page }) => {
@@ -99,8 +135,10 @@ test.describe('Practice mode «Диктант»', () => {
     await expect(reader.original).toHaveText(FIRST);
     expect(await reader.readable(0)).toBe(true);
     await expect(reader.button('reveal')).toBeDisabled();
+    await expect(reader.dictation).toBeFocused(); // so that Enter moves on
+    await reader.dictation.press('Enter');
+    await expect(reader.counter).toHaveText('Речення 2 / 8');
 
-    await page.keyboard.press('ArrowRight');
     await reader.button('reveal').click();
     expect(await reader.result()).toEqual(['missing:But', 'missing:I', 'missing:never', 'missing:do', 'missing:well', 'missing:at', 'missing:interviews']);
     await expect(reader.original).toHaveText('"But I never do well at interviews."');

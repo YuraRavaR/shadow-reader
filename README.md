@@ -26,7 +26,7 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   (a wrong word in place of a right one counts as one misspelling). The original sentence is shown under the result and
   revealed on the page; a second `Enter` plays the next sentence with an empty field. In the field `Tab` plays the
   sentence again and `Esc` leaves it so the usual shortcuts work; while you type they don't fire. 👁 / `V` means "I give up":
-  it checks whatever you typed (even nothing) and shows the original. The comparison ignores case and punctuation and treats
+  it checks whatever you typed (even nothing) and shows the original. The comparison ignores case and punctuation (a dash or hyphen separates words) and treats
   straight and curly apostrophes and quotes as the same; numbers are compared as written ("5" is not "five").
   Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
   starts with an empty field.
