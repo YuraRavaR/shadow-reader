@@ -31,6 +31,11 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
   starts with an empty field.
 - **Auto-pause mode** (`A`) — keeps reading on its own and leaves a pause after each sentence (length is adjustable).
+- **«Спершу повільно»** (🐢 / `S`) — every time a sentence plays (`Space`, arrows, a click on a sentence, auto-pause,
+  `Tab` in «Диктант») you hear it at 0.7× first and then, after a short pause, at the speed set on the slider. With the
+  slider at 0.7× or lower the sentence is spoken once. Stopping or moving to another sentence before the normal pass
+  cancels it; auto-pause leaves its pause after the normal pass. Works in every mode and is remembered for the site;
+  word pronunciation (🔊 in the translation popup) is unchanged.
 - **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
@@ -64,6 +69,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `Enter` / `Enter` | in the «Диктант» field: check / next sentence |
 | `Tab` | in the «Диктант» field: play the sentence again |
 | `A` | auto-pause mode on/off |
+| `S` | «Спершу повільно» on/off: each sentence at 0.7×, then at your speed |
 | `M` / `P` | record yourself / play your recording |
 | `T` | translation of the current sentence |
 | `L` | my words list |

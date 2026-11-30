@@ -38,12 +38,15 @@ const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: '
 
 /**
  * Browser APIs the script depends on are replaced with fakes:
- * - speechSynthesis records what was spoken and "finishes" each utterance after 200 ms;
+ * - speechSynthesis logs every utterance it is given (text, voice, rate) and "finishes" each one after 200 ms;
  * - fetch answers like Google Translate (or MyMemory when window.__googleDown is set).
  */
+/** One utterance as the fake speech engine logged it. */
+export type Utterance = { text: string; voice?: string; rate: number };
+
 const MOCKS = () => {
   const w = window as any;
-  w.__spoken = [] as string[];
+  w.__utterances = [] as Utterance[];
   const voices = [
     { name: 'Samantha', lang: 'en-US', voiceURI: 'samantha' },
     { name: 'Zoe (Premium)', lang: 'en-US', voiceURI: 'zoe' },
@@ -54,8 +57,7 @@ const MOCKS = () => {
       getVoices: () => voices,
       cancel() {}, resume() {}, addEventListener() {},
       speak(u: any) {
-        w.__spoken.push(u.text);
-        w.__lastUtterance = { voice: u.voice?.name, rate: u.rate };
+        w.__utterances.push({ text: u.text, voice: u.voice?.name, rate: u.rate });
         setTimeout(() => u.onstart?.(), 5);
         setTimeout(() => u.onend?.(), 200);
       },
@@ -124,7 +126,18 @@ export class Reader {
   runUserscript(script = USERSCRIPT) { return this.page.evaluate(script); }
 
   sentences() { return this.page.evaluate(() => (window as any).__flr._state.sentences.map((s: any) => s.text) as string[]); }
-  spoken() { return this.page.evaluate(() => (window as any).__spoken as string[]); }
+  /** Every utterance given to the speech engine so far, in order: text, voice and rate. */
+  utterances() { return this.page.evaluate(() => (window as any).__utterances as Utterance[]); }
+  /** The texts of every utterance so far, in order. */
+  async spoken() { return (await this.utterances()).map(u => u.text); }
+  /** Moves the speed slider to `rate` (the panel replays the current sentence, as after a real drag). */
+  setSpeed(rate: number) {
+    return this.page.locator('#flr-panel [data-a=rate]').evaluate((el: HTMLInputElement, r) => {
+      el.value = String(r);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, rate);
+  }
   sentence(i: number) { return this.page.locator(`.flr-s[data-i="${i}"]`).first(); }
   /**
    * Whether sentence i can be read on the page: every piece of it has a visible text colour.

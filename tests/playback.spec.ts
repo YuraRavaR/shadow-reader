@@ -18,9 +18,10 @@ test.describe('Listening and repeating', () => {
     await expect.poll(async () => (await reader.spoken()).at(-1)).toBe('"But I never do well at interviews."');
   });
 
-  test('the best English voice is chosen by default', async ({ page }) => {
+  test('the best English voice is chosen by default', async ({ reader, page }) => {
     await page.keyboard.press('Space');
-    await expect.poll(() => page.evaluate(() => (window as any).__lastUtterance)).toEqual({ voice: 'Zoe (Premium)', rate: 0.9 });
+    await expect.poll(() => reader.utterances())
+      .toEqual([{ text: '"I\'d love to work there," Alan whispered.', voice: 'Zoe (Premium)', rate: 0.9 }]);
   });
 
   test('clicking a sentence plays it and highlights it', async ({ reader }) => {
