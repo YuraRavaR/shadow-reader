@@ -1,9 +1,10 @@
-// Builds from src/: dist/ (Tampermonkey userscript) and docs/ for GitHub Pages: index.html (install page)
-// and shadow-reader.js (the app script the bookmarklet loader injects).
+// Builds from src/: dist/ (Tampermonkey userscript) and docs/ for GitHub Pages: index.html (install page,
+// with release notes from CHANGELOG.md) and shadow-reader.js (the app script the bookmarklet loader injects).
 // Usage: node scripts/build.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readChangelog, releasesUpTo } from './changelog.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'src/shadow-reader.js'), 'utf8');
@@ -12,6 +13,7 @@ if (!version) throw new Error('VERSION not found in src/shadow-reader.js');
 const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (pkgVersion !== version) throw new Error(`Version mismatch: src/shadow-reader.js has ${version}, package.json has ${pkgVersion}`);
 if (!src.includes('/*LAUNCHER*/false')) throw new Error('LAUNCHER marker not found');
+const releases = releasesUpTo(readChangelog(root), version, 3); // fails if the current version has no notes
 
 const REPO = 'https://github.com/YuraRavaR/shadow-reader';
 const RAW = 'https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js';
@@ -61,8 +63,29 @@ const bookmarklet = 'javascript:' + loader;
 
 const escAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const escText = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const UK_MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
+  'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+/** "2026-11-28" -> "28 листопада 2026" */
+const ukDate = iso => {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!UK_MONTHS[m - 1] || d < 1 || d > 31) throw new Error(`CHANGELOG.md: invalid date ${iso}`);
+  return `${d} ${UK_MONTHS[m - 1]} ${y}`;
+};
+// «Що нового»: the current version and the two before it; notes stay in English, as written
+const whatsNew = `<section id="whats-new">
+<h2>Що нового</h2>
+${releases.map(r => `<h3 id="v${r.version}">${r.version} · ${ukDate(r.date)}</h3>
+<ul lang="en">
+${r.notes.map(n => `  <li>${escText(n)}</li>`).join('\n')}
+</ul>`).join('\n')}
+<p><a href="${REPO}/blob/main/CHANGELOG.md">Повний список змін</a></p>
+</section>`;
+
 const install = readFileSync(join(root, 'src/install.template.html'), 'utf8')
   .replaceAll('%%VERSION%%', version)
+  .replace('%%DATE%%', ukDate(releases[0].date))
+  .replace('%%WHATS_NEW%%', whatsNew)
   .replaceAll('%%USERSCRIPT_URL%%', RAW)
   .replace('%%BM%%', escAttr(bookmarklet))
   .replace('%%BMTEXT%%', escText(bookmarklet));

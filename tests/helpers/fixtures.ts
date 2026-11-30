@@ -21,6 +21,13 @@ const LOADER = decodeURIComponent(BOOKMARKLET_URL.replace(/^javascript:/, ''));
 /** Where the loader fetches the app from (GitHub Pages); tests serve docs/shadow-reader.js instead. */
 const PAGES_SCRIPT = capture(LOADER, /'(https:[^'?]+)\?/, 'Pages script URL in the loader');
 
+/** The install page as visitors open it on GitHub Pages; tests serve docs/index.html instead. */
+const INSTALL_PAGE_URL = 'https://yuraravar.github.io/shadow-reader/';
+export async function openInstallPage(page: Page) {
+  await page.route(INSTALL_PAGE_URL, r => r.fulfill({ path: join(root, 'docs', 'index.html'), contentType: 'text/html; charset=utf-8' }));
+  await page.goto(INSTALL_PAGE_URL);
+}
+
 export const URLS = {
   fabulang: 'https://www.fabulang.com/en/en/stories/b1-just-be-confident',
   blog: 'https://blog.example.com/why-playwright',
