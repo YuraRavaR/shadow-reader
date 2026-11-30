@@ -5,3 +5,4 @@ blob-report/
 .DS_Store
 notes.md
 exploratory/.out/
+.claude/settings.local.json
