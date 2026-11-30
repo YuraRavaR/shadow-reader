@@ -148,6 +148,21 @@ export class Reader {
   /** The practice mode select: «Читання», «Без тексту», … */
   get mode() { return this.page.locator('#flr-panel [data-a=mode]'); }
   get keysHint() { return this.page.locator('#flr-panel .flr-keys'); }
+  /** «Диктант»: the field to type what you heard. */
+  get dictation() { return this.page.locator('#flr-panel .flr-in'); }
+  /** «Диктант»: the original sentence shown under the result after the check. */
+  get original() { return this.page.locator('#flr-panel .flr-orig'); }
+  /**
+   * «Диктант»: the checked words as the panel shows them, e.g.
+   * `['ok:I'd', 'missing:love', 'extra:very', 'typo:wrk→work']`.
+   */
+  result() {
+    return this.page.locator('#flr-panel .flr-result .flr-w').evaluateAll(els => els.map(el => {
+      const kind = ['ok', 'missing', 'extra', 'typo'].find(k => el.classList.contains('flr-' + k));
+      if (kind !== 'typo') return `${kind}:${el.textContent}`;
+      return `typo:${el.querySelector('.flr-bad')!.textContent}→${el.querySelector('.flr-fix')!.textContent}`;
+    }));
+  }
   get listButton() { return this.page.locator('#flr-panel [data-a=list]'); }
   button(action: string) { return this.page.locator(`#flr-panel [data-a=${action}]`); }
 

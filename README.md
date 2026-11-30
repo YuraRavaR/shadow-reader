@@ -13,13 +13,23 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 ## Features
 
 - **Sentence by sentence** — reads one sentence, stops, lets you repeat; `Space` replays, `←` `→` move, click any sentence to start from it.
-- **Practice modes** — the «Режим» select in the panel: «Читання» (read along, the default) or «Без тексту»
-  (listening practice). The choice is remembered like your voice and speed.
+- **Practice modes** — the «Режим» select in the panel: «Читання» (read along, the default), «Без тексту»
+  (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed.
 - **«Без тексту»** — the sentence is hidden in the panel («🙈 Текст приховано») and the article on the page is blurred while
   the panel is open; the current sentence keeps its outline and clicking a blurred sentence still jumps to it. Listen, repeat
   by ear, then press 👁 / `V` to reveal the current sentence (and its translation, if `T` is on) and check yourself.
   The next sentence is hidden again; auto-pause keeps working and never reveals the text by itself. On a selected fragment
   only the panel text is hidden.
+- **«Диктант»** — the article is blurred as in «Без тексту»; the sentence plays and a field appears in the panel with the
+  cursor in it. Type what you heard and press `Enter` to see a word-by-word comparison: correct words in green, missing
+  words in grey and struck through, extra words in red, misspelled words in red with the correct word next to them
+  (a wrong word in place of a right one counts as one misspelling). The original sentence is shown under the result and
+  revealed on the page; a second `Enter` plays the next sentence with an empty field. In the field `Tab` plays the
+  sentence again and `Esc` leaves it so the usual shortcuts work; while you type they don't fire. 👁 / `V` means "I give up":
+  it checks whatever you typed (even nothing) and shows the original. The comparison ignores case and punctuation (a dash or hyphen separates words) and treats
+  straight and curly apostrophes and quotes as the same; numbers are compared as written ("5" is not "five").
+  Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
+  starts with an empty field.
 - **Auto-pause mode** (`A`) — keeps reading on its own and leaves a pause after each sentence (length is adjustable).
 - **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
@@ -50,12 +60,14 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | --- | --- |
 | `Space` | play / replay the current sentence |
 | `←` `→` | previous / next sentence |
-| `V` | reveal the current sentence («Без тексту» mode) |
+| `V` | reveal the current sentence («Без тексту») / give up and check («Диктант») |
+| `Enter` / `Enter` | in the «Диктант» field: check / next sentence |
+| `Tab` | in the «Диктант» field: play the sentence again |
 | `A` | auto-pause mode on/off |
 | `M` / `P` | record yourself / play your recording |
 | `T` | translation of the current sentence |
 | `L` | my words list |
-| `Esc` / `Esc Esc` | stop / close the panel |
+| `Esc` / `Esc Esc` | stop / close the panel; in the «Диктант» field `Esc` leaves the field |
 
 ## Roadmap
 
