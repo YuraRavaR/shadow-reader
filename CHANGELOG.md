@@ -2,6 +2,12 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.6.0 — 2026-11-30
+
+- The bookmarklet now updates itself — replace your old bookmark one last time.
+- On sites that block bookmarklets (e.g. GitHub) you now get a message pointing to Tampermonkey.
+- The install page shows what's new in each version.
+
 ## 1.5.0 — 2026-11-28
 
 - First public release.

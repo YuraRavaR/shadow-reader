@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'src/shadow-reader.js'), 'utf8');
 const version = readVersion(root); // also checks package.json has the same version
 if (!src.includes('/*LAUNCHER*/false')) throw new Error('LAUNCHER marker not found');
-const releases = releasesUpTo(readChangelog(root), version, 3); // fails if the current version has no notes
+const releases = releasesUpTo(readChangelog(root), version, 3); // fails if the current version has no section
 
 const REPO = 'https://github.com/YuraRavaR/shadow-reader';
 const RAW = 'https://raw.githubusercontent.com/YuraRavaR/shadow-reader/main/dist/shadow-reader.user.js';
