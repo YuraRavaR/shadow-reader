@@ -126,13 +126,39 @@ export class Reader {
   sentences() { return this.page.evaluate(() => (window as any).__flr._state.sentences.map((s: any) => s.text) as string[]); }
   spoken() { return this.page.evaluate(() => (window as any).__spoken as string[]); }
   sentence(i: number) { return this.page.locator(`.flr-s[data-i="${i}"]`).first(); }
+  /**
+   * Whether sentence i can be read on the page: every piece of it has a visible text colour.
+   * («Без тексту» blurs the article by making the text transparent with only a blurred shadow left.)
+   */
+  readable(i: number) {
+    return this.page.locator(`.flr-s[data-i="${i}"]`).evaluateAll(els => els.every(el => {
+      const color = getComputedStyle(el).color;
+      return !color.startsWith('rgba') || parseFloat(color.split(',')[3]) > 0;
+    }));
+  }
 
   get panel() { return this.page.locator('#flr-panel'); }
   get counter() { return this.page.locator('#flr-panel .flr-count'); }
   get state() { return this.page.locator('#flr-panel .flr-state'); }
   get popup() { return this.page.locator('#flr-pop'); }
+  /** The sentence as the panel shows it. */
+  get text() { return this.page.locator('#flr-panel .flr-text'); }
+  /** The sentence translation (T) in the panel. */
+  get translation() { return this.page.locator('#flr-panel .flr-tr'); }
+  /** The practice mode select: «Читання», «Без тексту», … */
+  get mode() { return this.page.locator('#flr-panel [data-a=mode]'); }
+  get keysHint() { return this.page.locator('#flr-panel .flr-keys'); }
   get listButton() { return this.page.locator('#flr-panel [data-a=list]'); }
   button(action: string) { return this.page.locator(`#flr-panel [data-a=${action}]`); }
+
+  /**
+   * Presses a key as on the Ukrainian layout, e.g. 'м' for the V key: Playwright's keyboard only knows
+   * the US layout, so the keydown the browser would send is dispatched directly.
+   */
+  pressUkrainian(key: string, code: string) {
+    return this.page.evaluate(([key, code]) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })), [key, code]);
+  }
 
   /** Double-clicks a word inside a sentence (like a user selecting it for translation). */
   async dblclickWord(word: string) {

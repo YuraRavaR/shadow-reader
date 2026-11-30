@@ -6,9 +6,8 @@ Ideas for future versions, grouped by what they train.
 
 The next versions train listening, in this order:
 
-1. **"No text" mode** (see *Listening*)
-2. **Dictation** (see *Listening*)
-3. **Slow, then normal speed** (see *Pronunciation*)
+1. **Dictation** (see *Listening*)
+2. **Slow, then normal speed** (see *Pronunciation*)
 
 Everything below is not in priority order.
 
@@ -20,7 +19,7 @@ Everything below is not in priority order.
 
 ## Listening
 
-- [ ] **"No text" mode.** Hide the sentence: listen and repeat by ear, then reveal the text to check yourself — real shadowing instead of reading aloud.
+- [x] **"No text" mode.** Hide the sentence: listen and repeat by ear, then reveal the text to check yourself — real shadowing instead of reading aloud (done in v1.7).
 - [ ] **Dictation.** Listen to a sentence, type what you heard, see the diff: missing words and spelling mistakes. Trains listening comprehension and spelling.
 
 ## Words
