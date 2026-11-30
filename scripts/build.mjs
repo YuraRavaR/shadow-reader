@@ -5,13 +5,11 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readChangelog, releasesUpTo } from './changelog.mjs';
+import { readVersion } from './version.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(root, 'src/shadow-reader.js'), 'utf8');
-const version = (src.match(/const VERSION = '([^']+)'/) || [])[1];
-if (!version) throw new Error('VERSION not found in src/shadow-reader.js');
-const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-if (pkgVersion !== version) throw new Error(`Version mismatch: src/shadow-reader.js has ${version}, package.json has ${pkgVersion}`);
+const version = readVersion(root); // also checks package.json has the same version
 if (!src.includes('/*LAUNCHER*/false')) throw new Error('LAUNCHER marker not found');
 const releases = releasesUpTo(readChangelog(root), version, 3); // fails if the current version has no notes
 

@@ -1,13 +1,6 @@
 import { test, expect, openInstallPage } from './helpers/fixtures';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { VERSION, RELEASE_DATE as releaseDate, NOTES as notes } from './helpers/changelog';
 
-const root = join(__dirname, '..');
-const VERSION: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-const CHANGELOG = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-
-/** The release date written in CHANGELOG.md for the current version (heading "## X.Y.Z — YYYY-MM-DD"). */
-const releaseDate = (CHANGELOG.match(new RegExp(`^## ${VERSION.replace(/\./g, '\\.')} — (\\d{4}-\\d{2}-\\d{2})$`, 'm')) ?? [])[1];
 /** The same date as a Ukrainian reader expects it, e.g. "28 листопада 2026". */
 const ukDate = new Date(`${releaseDate}T00:00:00Z`)
   .toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -26,9 +19,6 @@ test.describe('Install page', () => {
 
   test('«Що нового» shows the notes of the current version and links to the full changelog', async ({ page, pageErrors }) => {
     void pageErrors;
-    const section = CHANGELOG.split(/^## /m).find(s => s.startsWith(`${VERSION} — `)) ?? '';
-    const notes = section.replace(/\n[ \t]+(?=\S)/g, ' ') // a bullet may wrap onto indented lines
-      .split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2).trim());
     expect(notes.length, `CHANGELOG.md has notes for ${VERSION}`).toBeGreaterThan(0);
 
     await openInstallPage(page);

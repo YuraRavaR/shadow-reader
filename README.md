@@ -61,10 +61,12 @@ npx playwright install chromium
 npm test          # builds dist/ and docs/, then runs the Playwright tests
 ```
 
-- `src/shadow-reader.js` — the whole app (no dependencies); `scripts/build.mjs` turns it (and `CHANGELOG.md`, via `scripts/changelog.mjs`) into the userscript, the install page and the script the bookmarklet loads from Pages (`docs/shadow-reader.js`).
+- `src/shadow-reader.js` — the whole app (no dependencies); `scripts/build.mjs` turns it (and `CHANGELOG.md`, via `scripts/changelog.mjs`; `scripts/version.mjs` reads the version) into the userscript, the install page and the script the bookmarklet loads from Pages (`docs/shadow-reader.js`).
 - `CHANGELOG.md` — release notes, written once in English: a `## X.Y.Z — YYYY-MM-DD` section per version with short bullet lines.
   The install page shows the last 3 versions under «Що нового». The build fails if the current version
   has no section, so add it when you bump the version.
+- Releasing — [RELEASING.md](RELEASING.md) lists the steps and the smoke-test checklist. `npm run --silent notes` (`scripts/notes.mjs`)
+  prints the current version's `CHANGELOG.md` section (bullets only), which becomes the GitHub Release body.
 - `tests/` — Playwright Test specs. Speech synthesis and translation APIs are replaced with fakes
   (`tests/helpers/fixtures.ts`), pages are served from `tests/fixtures/` via `page.route`.
 - Built files in `dist/`, `docs/index.html` and `docs/shadow-reader.js` are committed (Tampermonkey and GitHub Pages install from them); CI checks they are up to date.
