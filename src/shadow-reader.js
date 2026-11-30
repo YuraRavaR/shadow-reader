@@ -27,10 +27,11 @@
   const LANG = ((IS_FABULANG && /^[a-z]{2}$/.test(seg2)) ? seg2 : (document.documentElement.lang || 'en')).slice(0, 2).toLowerCase();
 
   // practice modes (the `mode` setting); `hides` = the sentence is hidden in the panel, blurred on the page and
-  // its translation held back until revealed with 👁 / V. «Диктант» is listed in the select but not available yet.
+  // its translation held back until revealed with 👁 / V; `dictation` = type what you heard, then compare (V gives up).
   const MODES = {
     reading: { label: 'Читання', hides: false },
-    'no-text': { label: 'Без тексту', hides: true }
+    'no-text': { label: 'Без тексту', hides: true },
+    dictation: { label: 'Диктант', hides: true, dictation: true }
   };
   const savedMode = store.get('mode', 'reading');
 
@@ -50,10 +51,12 @@
     url: null,
     rec: null, recChunks: [], recUrl: null, recording: false,
     showTr: store.get('showTr', false), trFor: -1,
+    checked: false,     // «Диктант»: the typed text of the current sentence was checked (reset on every sentence change)
     revealed: false     // the current sentence is shown in a mode that hides text (reset on every sentence change)
   };
   const hidesText = () => MODES[S.mode].hides;
   const textHidden = () => hidesText() && !S.revealed;
+  const dictating = () => !!MODES[S.mode].dictation;
 
   // ---------- sentence splitting (returns offsets, so the page markup can be kept) ----------
   function sentenceRanges(raw) {
@@ -242,7 +245,7 @@
     if (!S.sentences.length) return;
     i = Math.max(0, Math.min(S.sentences.length - 1, i));
     clearTimer();
-    if (i !== S.cur) S.revealed = false;
+    if (i !== S.cur) { S.revealed = false; resetDictation(); }
     S.cur = i;
     store.set('pos:' + location.pathname, i);
     if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
@@ -257,7 +260,7 @@
       if (S.utter !== u) return;
       S.utter = null;
       S.speaking = false;
-      if (S.auto && S.cur < S.sentences.length - 1) {
+      if (S.auto && !dictating() && S.cur < S.sentences.length - 1) { // «Диктант» ignores auto-pause (the setting is kept)
         const dur = started ? performance.now() - started : 2000;
         S.waiting = true;
         S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, Math.max(1200, dur * S.pause));
@@ -275,7 +278,61 @@
   const next = () => speak(S.cur + 1);
   const prev = () => speak(S.cur - 1);
   function togglePlay() { (S.speaking || S.waiting) ? stop() : playCur(); }
-  function reveal() { if (textHidden()) { S.revealed = true; update(); } }
+  // 👁 / V: show the current sentence; in «Диктант» it means "I give up": check what is typed so far
+  function reveal() { if (!textHidden()) return; if (dictating()) return check(); S.revealed = true; update(); }
+
+  // ---------- dictation: compare what was typed with the sentence, word by word ----------
+  // A word's key ignores case and punctuation; straight and curly apostrophes and quotes are the same.
+  // Numbers are compared as written ("5" is not "five").
+  function words(text) {
+    return text.split(/\s+/).map(w => {
+      const shown = w.replace(/[‘’ʼ`´]/g, "'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      return { shown, key: shown.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '') };
+    }).filter(w => w.key);
+  }
+  // -> [{kind: 'ok' | 'missing' | 'extra' | 'typo', word, fix}]: words aligned by their longest common subsequence;
+  // between two matches, removed and added words are paired up as misspellings (`word` typed, `fix` expected)
+  function compareWords(typed, original) {
+    const a = words(original), b = words(typed), n = a.length, m = b.length;
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0)); // L[i][j] = LCS of a[i..] and b[j..]
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      L[i][j] = a[i].key === b[j].key ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    }
+    const out = []; let miss = [], extra = [];
+    const flush = () => {
+      const k = Math.min(miss.length, extra.length);
+      for (let x = 0; x < k; x++) out.push({ kind: 'typo', word: extra[x].shown, fix: miss[x].shown });
+      miss.slice(k).forEach(w => out.push({ kind: 'missing', word: w.shown }));
+      extra.slice(k).forEach(w => out.push({ kind: 'extra', word: w.shown }));
+      miss = []; extra = [];
+    };
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i].key === b[j].key) { flush(); out.push({ kind: 'ok', word: a[i].shown }); i++; j++; }
+      else if (j < m && (i === n || L[i][j + 1] >= L[i + 1][j])) extra.push(b[j++]);
+      else miss.push(a[i++]);
+    }
+    flush();
+    return out;
+  }
+  // a fresh, empty field for the current sentence (nothing is remembered per sentence)
+  function resetDictation() {
+    S.checked = false;
+    if (!els.input) return;
+    els.input.value = ''; els.input.readOnly = false; els.res.innerHTML = '';
+    if (dictating()) els.input.focus();
+  }
+  function check() {
+    if (!dictating() || S.checked) return;
+    S.checked = true;
+    S.revealed = true;
+    els.input.readOnly = true; // the next Enter moves on
+    const res = compareWords(els.input.value, S.sentences[S.cur].text);
+    els.res.innerHTML = res.map(r => r.kind === 'typo'
+      ? `<span class="flr-w flr-typo"><span class="flr-bad">${esc(r.word)}</span> <span class="flr-fix">${esc(r.fix)}</span></span>`
+      : `<span class="flr-w flr-${r.kind}">${esc(r.word)}</span>`).join(' ');
+    update();
+  }
 
   // ---------- recording own voice ----------
   async function toggleRec() {
@@ -542,6 +599,15 @@
   #flr-panel .flr-x{background:none;border:0;color:#9aa4b2;font-size:18px;padding:0 4px}
   #flr-panel .flr-keys{margin-top:8px;color:#7d8590;font-size:11.5px}
   #flr-panel .flr-sep{flex:1}
+  #flr-panel .flr-in{width:100%;background:#0d1117;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:8px 10px;font-size:16px;outline:none}
+  #flr-panel .flr-in:focus{border-color:#1f6feb}
+  #flr-panel .flr-res{font-size:17px;margin-top:8px}
+  #flr-panel .flr-ok{color:#3fb950}
+  #flr-panel .flr-missing{color:#8b949e;text-decoration:line-through}
+  #flr-panel .flr-extra,#flr-panel .flr-bad{color:#f85149}
+  #flr-panel .flr-fix{color:#e6edf3;text-decoration:underline #3fb950}
+  #flr-panel .flr-orig{color:#9aa4b2;font-size:14.5px;margin-top:4px}
+  #flr-panel .flr-dict{margin-bottom:10px}
   #flr-panel .flr-tr{font-size:14.5px;color:#9ecbff;margin:-4px 0 10px}
   #flr-pop{position:fixed;z-index:2147483647;display:none;max-width:340px;min-width:180px;background:#fff;color:#1d1f23;
     border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:9px 11px;font:14px/1.4 system-ui,sans-serif}
@@ -578,6 +644,11 @@
       <div class="flr-top"><span><span class="flr-count"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
         <button class="flr-x" title="Закрити (Esc двічі)">✕</button></div>
       <div class="flr-text"></div>
+      <div class="flr-dict" style="display:none">
+        <input class="flr-in" type="text" placeholder="Напиши, що почув(-ла), і натисни Enter" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="flr-res"></div>
+        <div class="flr-orig"></div>
+      </div>
       <div class="flr-tr" style="display:none"></div>
       <div class="flr-row">
         <button data-a="prev" title="Попереднє (←)">⏮</button>
@@ -591,7 +662,7 @@
         <button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
       </div>
       <div class="flr-row" style="margin-top:8px">
-        <label>Режим <select data-a="mode">${Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}<option disabled>Диктант (скоро)</option></select></label>
+        <label>Режим <select data-a="mode">${Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}</select></label>
         <label>Голос <select data-a="voice"></select></label>
         <label>Швидкість <input type="range" data-a="rate" min="0.5" max="1.3" step="0.05"><span class="flr-rate"></span></label>
         <label title="Скільки часу лишати на повторення в авто-режимі (× довжина речення)">Пауза <input type="range" data-a="pause" min="1" max="3" step="0.25"><span class="flr-pause"></span></label>
@@ -609,7 +680,8 @@
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'), rec: panel.querySelector('[data-a=rec]'),
       mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
-      keys: panel.querySelector('.flr-keys'),
+      keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
+      res: panel.querySelector('.flr-res'), orig: panel.querySelector('.flr-orig'),
       rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
       pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause')
     };
@@ -621,6 +693,12 @@
       if (b.classList.contains('flr-x')) return close();
       ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
       b.blur();
+    });
+    els.input.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); S.checked ? next() : check(); }
+      else if (e.key === 'Tab') { e.preventDefault(); playCur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); els.input.blur(); }
     });
     els.mode.addEventListener('change', () => setMode(els.mode.value));
     els.voice.addEventListener('change', () => { S.voiceURI = els.voice.value; store.set('voice', S.voiceURI); playCur(); els.voice.blur(); });
@@ -675,10 +753,13 @@
     S.mode = m; store.set('mode', m);
     S.revealed = false;
     els.mode.blur();
+    resetDictation();
     stop();
+    if (dictating()) { els.input.focus(); playCur(); }
   }
 
   function toggleAuto() {
+    if (dictating()) return;
     S.auto = !S.auto; store.set('auto', S.auto);
     if (!S.auto) clearTimer();
     update();
@@ -686,7 +767,9 @@
 
   // the shortcut hint line under the panel, for the current mode
   function keysHint() {
-    return ['Пробіл — слухати/повторити', hidesText() && 'V — показати текст', '← → — речення', 'A — авто-пауза',
+    const dict = dictating();
+    return [dict && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
+      hidesText() && (dict ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !dict && 'A — авто-пауза',
       'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
       'подвійний клік / виділення — переклад слова', 'L — мої слова'].filter(Boolean).join(' · ');
   }
@@ -706,13 +789,18 @@
     if (!panel) return;
     const n = S.sentences.length;
     els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}` : 'Текст не знайдено';
+    els.text.style.display = dictating() && n ? 'none' : '';
+    els.dict.style.display = dictating() && n ? '' : 'none';
+    els.res.style.display = els.orig.style.display = S.checked ? '' : 'none';
+    els.orig.textContent = S.checked ? S.sentences[S.cur].text : '';
     els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : 'Не вдалося знайти текст історії. Виділи потрібний текст мишкою і натисни кнопку/закладку ще раз.';
     els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
     els.reveal.style.display = hidesText() ? '' : 'none';
     els.reveal.disabled = !textHidden();
     els.keys.textContent = keysHint();
     els.play.textContent = (S.speaking || S.waiting) ? '■ Стоп' : '▶ Слухати';
-    els.auto.classList.toggle('flr-on', S.auto);
+    els.auto.classList.toggle('flr-on', S.auto && !dictating());
+    els.auto.disabled = dictating();
     els.rec.classList.toggle('flr-rec', S.recording);
     els.rec.textContent = S.recording ? '■ Стоп запис' : '🎙 Записати себе';
     els.mine.disabled = !S.recUrl;
@@ -744,7 +832,9 @@
     }
     panel.style.display = '';
     if (launch) launch.style.display = 'none';
+    if (dictating()) { S.revealed = false; resetDictation(); } // «Диктант» starts over with an empty field
     update();
+    if (dictating()) els.input.focus(); // after update(): the field must be shown to take focus
   }
 
   function close() {
