@@ -4,9 +4,7 @@ Ideas for future versions, grouped by what they train.
 
 ## Next
 
-The next version:
-
-1. **Slow, then normal speed** (see *Pronunciation*)
+The next version: **Slow, then normal speed** (see *Pronunciation*).
 
 Everything below is not in priority order.
 
