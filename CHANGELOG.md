@@ -2,6 +2,12 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.8.0 — 2026-11-30
+
+- New «Диктант» mode: listen to a sentence, type what you heard and press Enter to see which words you missed or misspelled.
+- Correct words are green, missing ones grey, extra ones red and misspelled ones red with the right word next to them; the original sentence is shown underneath.
+- In the answer field: Enter checks, a second Enter plays the next sentence, Tab replays, 👁 / V gives up and shows the original.
+
 ## 1.7.0 — 2026-11-30
 
 - Choose a practice mode in the panel: «Читання» (as before) or the new «Без тексту»; your choice is remembered.
