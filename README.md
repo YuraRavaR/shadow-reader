@@ -31,6 +31,8 @@ On Fabulang stories a 🎧 button appears; on any other page press `Alt/⌥ + Sh
 **Bookmarklet (auto-updates).** Open the [install page](https://yuraravar.github.io/shadow-reader/) and drag the button to your bookmarks bar.
 Click the bookmark on any page. The bookmark is a short loader that runs the latest version from GitHub Pages, so you never
 have to replace it (a bookmark made before v1.6 holds a frozen copy of the app — replace it once).
+On sites with a strict Content Security Policy (e.g. GitHub) the bookmarklet can't load the script and shows a message
+saying so — use Tampermonkey there. (Even the old self-contained bookmarklet lost translation on GitHub, whose CSP blocks the translation API.)
 
 > 💡 The most natural voices are the free *Premium* / *Enhanced* ones. On macOS: System Settings → Accessibility →
 > Spoken Content → System Voice → Manage Voices… → English (e.g. *Zoe (Premium)*), then restart the browser.

@@ -55,10 +55,14 @@ const pagesScript = src
 // Already loaded by it on this page -> just reopen the panel; otherwise inject the script
 // (the timestamp beats the ~10 min Pages cache). Any other Shadow Reader instance on the page
 // (an old self-contained bookmarklet, the userscript) is handed over to the fresh script.
-const loader = `(function(){var f=window.__flr,s=document.getElementById('flr-script');`
+// If the script can't load (a strict CSP script-src such as GitHub's, or no internet; the loader
+// can't tell which), one alert points to Tampermonkey.
+const LOAD_ERROR = 'Не вдалося завантажити Shadow Reader: цей сайт блокує закладки або немає інтернету. '
+  + 'На таких сайтах використовуй Tampermonkey — інструкція: yuraravar.github.io/shadow-reader';
+const loader = `(function(){var d=document,f=window.__flr,s=d.getElementById('flr-script');`
   + `if(f&&s){f.open();return}if(s)s.remove();`
-  + `s=document.createElement('script');s.id='flr-script';`
-  + `s.src='${PAGES_SCRIPT}?t='+Date.now();(document.head||document.documentElement).appendChild(s)})()`;
+  + `s=d.createElement('script');s.id='flr-script';s.onerror=()=>alert('${LOAD_ERROR}');`
+  + `s.src='${PAGES_SCRIPT}?t='+Date.now();(d.head||d.documentElement).appendChild(s)})()`;
 const bookmarklet = 'javascript:' + loader;
 
 const escAttr = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');

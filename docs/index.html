@@ -24,12 +24,12 @@
 <ol>
   <li>Увімкни панель закладок: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>B</kbd>.</li>
   <li>Перетягни цю кнопку на панель закладок:<br>
-    <a class="bm" href="javascript:(function(){var f=window.__flr,s=document.getElementById('flr-script');if(f&amp;&amp;s){f.open();return}if(s)s.remove();s=document.createElement('script');s.id='flr-script';s.src='https://yuraravar.github.io/shadow-reader/shadow-reader.js?t='+Date.now();(document.head||document.documentElement).appendChild(s)})()">🎧 Shadow Reader</a></li>
+    <a class="bm" href="javascript:(function(){var d=document,f=window.__flr,s=d.getElementById('flr-script');if(f&amp;&amp;s){f.open();return}if(s)s.remove();s=d.createElement('script');s.id='flr-script';s.onerror=()=>alert('Не вдалося завантажити Shadow Reader: цей сайт блокує закладки або немає інтернету. На таких сайтах використовуй Tampermonkey — інструкція: yuraravar.github.io/shadow-reader');s.src='https://yuraravar.github.io/shadow-reader/shadow-reader.js?t='+Date.now();(d.head||d.documentElement).appendChild(s)})()">🎧 Shadow Reader</a></li>
   <li>Відкрий історію на fabulang.com або будь-яку статтю й натисни закладку.</li>
 </ol>
 <p class="note">Якщо у тебе стара закладка (до v1.6) — заміни її один раз, далі оновлюватиметься сама.</p>
 <p>Якщо перетягнути не виходить: створи нову закладку вручну і встав у поле «URL» цей текст:</p>
-<textarea readonly onclick="this.select()">javascript:(function(){var f=window.__flr,s=document.getElementById('flr-script');if(f&amp;&amp;s){f.open();return}if(s)s.remove();s=document.createElement('script');s.id='flr-script';s.src='https://yuraravar.github.io/shadow-reader/shadow-reader.js?t='+Date.now();(document.head||document.documentElement).appendChild(s)})()</textarea>
+<textarea readonly onclick="this.select()">javascript:(function(){var d=document,f=window.__flr,s=d.getElementById('flr-script');if(f&amp;&amp;s){f.open();return}if(s)s.remove();s=d.createElement('script');s.id='flr-script';s.onerror=()=>alert('Не вдалося завантажити Shadow Reader: цей сайт блокує закладки або немає інтернету. На таких сайтах використовуй Tampermonkey — інструкція: yuraravar.github.io/shadow-reader');s.src='https://yuraravar.github.io/shadow-reader/shadow-reader.js?t='+Date.now();(d.head||d.documentElement).appendChild(s)})()</textarea>
 
 <h2>Спосіб 2 — Tampermonkey (з автооновленням)</h2>
 <ol>

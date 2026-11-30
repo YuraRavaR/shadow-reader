@@ -89,15 +89,28 @@ export class Reader {
 
   constructor(readonly page: Page) {}
 
-  async open(site: Site) {
-    await this.page.route(URLS[site], r => r.fulfill({ path: join(__dirname, '..', 'fixtures', FIXTURE[site]), contentType: 'text/html; charset=utf-8' }));
+  /**
+   * Opens a test page. `strictCsp` serves it with `Content-Security-Policy: script-src 'self'`,
+   * like GitHub: the page then refuses scripts from other origins, including the app on Pages.
+   */
+  async open(site: Site, { strictCsp = false } = {}) {
+    const headers: Record<string, string> = strictCsp ? { 'Content-Security-Policy': "script-src 'self'" } : {};
+    await this.page.route(URLS[site], r => r.fulfill({ path: join(__dirname, '..', 'fixtures', FIXTURE[site]), contentType: 'text/html; charset=utf-8', headers }));
     await this.page.goto(URLS[site]);
   }
   /**
-   * Clicks the bookmarklet: runs the loader from the install page, with the Pages script
-   * served from the local build, and waits until the panel is open (loading is asynchronous).
+   * Clicks the bookmarklet and waits until the panel is open (loading is asynchronous).
    */
   async runBookmarklet() {
+    await this.clickBookmarklet();
+    await expect(this.panel.locator('.flr-top')).toBeVisible();
+  }
+  /**
+   * Clicks the bookmarklet without waiting for the result: runs the loader from the install page,
+   * with the Pages script served from the local build. page.evaluate is exempt from the page's CSP,
+   * as a real bookmarklet is, while the <script src> the loader injects is still subject to it.
+   */
+  async clickBookmarklet() {
     if (!this.pagesRouted) {
       this.pagesRouted = true;
       await this.page.route(u => u.origin + u.pathname === PAGES_SCRIPT, r => { // any query string
@@ -106,7 +119,6 @@ export class Reader {
       });
     }
     await this.page.evaluate(LOADER);
-    await expect(this.panel.locator('.flr-top')).toBeVisible();
   }
   /** Runs the userscript build (launcher / hotkey mode). */
   runUserscript(script = USERSCRIPT) { return this.page.evaluate(script); }

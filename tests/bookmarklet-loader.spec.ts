@@ -25,4 +25,20 @@ test.describe('Bookmarklet loader', () => {
     await expect(reader.panel).toBeVisible();
     expect(reader.scriptRequests).toBe(1);
   });
+
+  test('on a site whose CSP blocks external scripts, one clear message says to use Tampermonkey', async ({ reader, page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', d => { dialogs.push(d.message()); void d.dismiss(); });
+    await reader.open('blog', { strictCsp: true });
+
+    await reader.clickBookmarklet();
+
+    await expect.poll(() => dialogs).toEqual([
+      'Не вдалося завантажити Shadow Reader: цей сайт блокує закладки або немає інтернету. ' +
+      'На таких сайтах використовуй Tampermonkey — інструкція: yuraravar.github.io/shadow-reader',
+    ]);
+    expect(reader.scriptRequests, 'the browser blocked the script before requesting it').toBe(0);
+    await expect(reader.panel).toHaveCount(0);
+    expect(dialogs, 'still just the one message').toHaveLength(1);
+  });
 });
