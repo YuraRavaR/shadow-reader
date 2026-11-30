@@ -13,6 +13,13 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 ## Features
 
 - **Sentence by sentence** — reads one sentence, stops, lets you repeat; `Space` replays, `←` `→` move, click any sentence to start from it.
+- **Practice modes** — the «Режим» select in the panel: «Читання» (read along, the default) or «Без тексту»
+  (listening practice). The choice is remembered like your voice and speed.
+- **«Без тексту»** — the sentence is hidden in the panel («🙈 Текст приховано») and the article on the page is blurred while
+  the panel is open; the current sentence keeps its outline and clicking a blurred sentence still jumps to it. Listen, repeat
+  by ear, then press 👁 / `V` to reveal the current sentence (and its translation, if `T` is on) and check yourself.
+  The next sentence is hidden again; auto-pause keeps working and never reveals the text by itself. On a selected fragment
+  only the panel text is hidden.
 - **Auto-pause mode** (`A`) — keeps reading on its own and leaves a pause after each sentence (length is adjustable).
 - **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
@@ -43,6 +50,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | --- | --- |
 | `Space` | play / replay the current sentence |
 | `←` `→` | previous / next sentence |
+| `V` | reveal the current sentence («Без тексту» mode) |
 | `A` | auto-pause mode on/off |
 | `M` / `P` | record yourself / play your recording |
 | `T` | translation of the current sentence |

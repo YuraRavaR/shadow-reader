@@ -14,6 +14,11 @@ const synth = window.speechSynthesis;
 const IS_FABULANG = /(^|\.)fabulang\.com$/.test(location.hostname);
 const seg2 = location.pathname.split('/').filter(Boolean)[1] || '';
 const LANG = ((IS_FABULANG && /^[a-z]{2}$/.test(seg2)) ? seg2 : (document.documentElement.lang || 'en')).slice(0, 2).toLowerCase();
+const MODES = {
+reading: { label: 'Читання', hides: false },
+'no-text': { label: 'Без тексту', hides: true }
+};
+const savedMode = store.get('mode', 'reading');
 const S = {
 sentences: [],      // {text, els: [span, ...]}
 cur: store.get('pos:' + location.pathname, 0),
@@ -21,6 +26,7 @@ rate: store.get('rate', 0.9),
 auto: store.get('auto', false),
 pause: store.get('pause', 1.5),
 voiceURI: store.get('voice', ''),
+mode: Object.prototype.hasOwnProperty.call(MODES, savedMode) ? savedMode : 'reading',
 voices: [],
 speaking: false,
 waiting: false,
@@ -28,8 +34,11 @@ utter: null,
 timer: null,
 url: null,
 rec: null, recChunks: [], recUrl: null, recording: false,
-showTr: store.get('showTr', false), trFor: -1
+showTr: store.get('showTr', false), trFor: -1,
+revealed: false     // the current sentence is shown in a mode that hides text (reset on every sentence change)
 };
+const hidesText = () => MODES[S.mode].hides;
+const textHidden = () => hidesText() && !S.revealed;
 function sentenceRanges(raw) {
 const text = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
 let segs = [];
@@ -201,6 +210,7 @@ function speak(i) {
 if (!S.sentences.length) return;
 i = Math.max(0, Math.min(S.sentences.length - 1, i));
 clearTimer();
+if (i !== S.cur) S.revealed = false;
 S.cur = i;
 store.set('pos:' + location.pathname, i);
 if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
@@ -231,6 +241,7 @@ const playCur = () => speak(S.cur);
 const next = () => speak(S.cur + 1);
 const prev = () => speak(S.cur - 1);
 function togglePlay() { (S.speaking || S.waiting) ? stop() : playCur(); }
+function reveal() { if (textHidden()) { S.revealed = true; update(); } }
 async function toggleRec() {
 if (S.recording) { S.rec && S.rec.stop(); return; }
 if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Запис голосу не підтримується в цьому браузері.'); return; }
@@ -367,8 +378,9 @@ window.addEventListener('scroll', hidePop, { passive: true });
 }
 function updateSentenceTr() {
 if (!els.tr) return;
-els.tr.style.display = S.showTr && S.sentences.length ? '' : 'none';
-if (!S.showTr || !S.sentences.length || S.trFor === S.cur) return;
+const show = S.showTr && S.sentences.length && !textHidden();
+els.tr.style.display = show ? '' : 'none';
+if (!show || S.trFor === S.cur) return;
 const i = S.cur; S.trFor = i;
 els.tr.textContent = '…';
 translate(S.sentences[i].text)
@@ -460,6 +472,8 @@ const CSS = `
 .flr-s{cursor:pointer;border-radius:4px;transition:background .15s;padding:1px 0}
 .flr-s:hover{background:rgba(255,214,0,.22)}
 .flr-s.flr-cur{background:#ffe066;color:#111;box-shadow:0 0 0 2px #ffe066}
+.flr-s.flr-blur{color:transparent!important;text-shadow:0 0 9px rgba(128,128,128,.95)!important}
+.flr-s.flr-cur.flr-blur{text-shadow:0 0 9px rgba(0,0,0,.6)!important}
 #flr-launch{position:fixed;right:18px;bottom:18px;z-index:2147483646;border:0;border-radius:999px;padding:12px 16px;
 background:#1f6feb;color:#fff;font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer}
 #flr-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;width:min(760px,calc(100vw - 20px));
@@ -517,6 +531,7 @@ panel.innerHTML = `
 <button data-a="prev" title="Попереднє (←)">⏮</button>
 <button data-a="play" class="flr-main" title="Слухати / повторити (Пробіл)">▶ Слухати</button>
 <button data-a="next" title="Наступне (→)">⏭</button>
+<button data-a="reveal" title="Показати текст (V)">👁</button>
 <button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)">Авто-пауза</button>
 <button data-a="rec" title="Записати себе (M)">🎙 Записати себе</button>
 <button data-a="mine" title="Прослухати свій запис (P)">▶ Мій запис</button>
@@ -524,6 +539,7 @@ panel.innerHTML = `
 <button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
 </div>
 <div class="flr-row" style="margin-top:8px">
+<label>Режим <select data-a="mode">${Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}<option disabled>Диктант (скоро)</option></select></label>
 <label>Голос <select data-a="voice"></select></label>
 <label>Швидкість <input type="range" data-a="rate" min="0.5" max="1.3" step="0.05"><span class="flr-rate"></span></label>
 <label title="Скільки часу лишати на повторення в авто-режимі (× довжина речення)">Пауза <input type="range" data-a="pause" min="1" max="3" step="0.25"><span class="flr-pause"></span></label>
@@ -532,25 +548,27 @@ panel.innerHTML = `
 <div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
 <div class="flr-items"></div>
 </div>
-<div class="flr-keys">Пробіл — слухати/повторити · ← → — речення · A — авто-пауза · M — запис · P — мій запис · T — переклад речення · клік по реченню — почати з нього · подвійний клік / виділення — переклад слова · L — мої слова</div>`;
+<div class="flr-keys"></div>`;
 document.body.appendChild(panel);
 els = {
 count: panel.querySelector('.flr-count'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
 tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
 list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
-play: panel.querySelector('[data-a=play]'), auto: panel.querySelector('[data-a=auto]'), rec: panel.querySelector('[data-a=rec]'),
-mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'),
+play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'), rec: panel.querySelector('[data-a=rec]'),
+mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
+keys: panel.querySelector('.flr-keys'),
 rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
 pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause')
 };
-els.rate.value = S.rate; els.pause.value = S.pause;
+els.rate.value = S.rate; els.pause.value = S.pause; els.mode.value = S.mode;
 panel.addEventListener('click', e => {
 const b = e.target.closest('button'); if (!b) return;
 if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
 if (b.classList.contains('flr-x')) return close();
-({ prev, next, play: togglePlay, auto: toggleAuto, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
+({ prev, next, play: togglePlay, reveal, auto: toggleAuto, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
 b.blur();
 });
+els.mode.addEventListener('change', () => setMode(els.mode.value));
 els.voice.addEventListener('change', () => { S.voiceURI = els.voice.value; store.set('voice', S.voiceURI); playCur(); els.voice.blur(); });
 els.rate.addEventListener('input', () => { S.rate = +els.rate.value; store.set('rate', S.rate); update(); });
 els.rate.addEventListener('change', () => { playCur(); els.rate.blur(); });
@@ -587,15 +605,27 @@ else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
 else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
 else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
 else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
+else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
 else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
 else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
 else handled = false;
 if (handled) { e.preventDefault(); e.stopPropagation(); }
 }
+function setMode(m) {
+S.mode = m; store.set('mode', m);
+S.revealed = false;
+els.mode.blur();
+stop();
+}
 function toggleAuto() {
 S.auto = !S.auto; store.set('auto', S.auto);
 if (!S.auto) clearTimer();
 update();
+}
+function keysHint() {
+return ['Пробіл — слухати/повторити', hidesText() && 'V — показати текст', '← → — речення', 'A — авто-пауза',
+'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
+'подвійний клік / виділення — переклад слова', 'L — мої слова'].filter(Boolean).join(' · ');
 }
 function renderVoices() {
 if (!els.voice) return;
@@ -611,8 +641,11 @@ function update() {
 if (!panel) return;
 const n = S.sentences.length;
 els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}` : 'Текст не знайдено';
-els.text.textContent = n ? S.sentences[S.cur].text : 'Не вдалося знайти текст історії. Виділи потрібний текст мишкою і натисни кнопку/закладку ще раз.';
+els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : 'Не вдалося знайти текст історії. Виділи потрібний текст мишкою і натисни кнопку/закладку ще раз.';
 els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
+els.reveal.style.display = hidesText() ? '' : 'none';
+els.reveal.disabled = !textHidden();
+els.keys.textContent = keysHint();
 els.play.textContent = (S.speaking || S.waiting) ? '■ Стоп' : '▶ Слухати';
 els.auto.classList.toggle('flr-on', S.auto);
 els.rec.classList.toggle('flr-rec', S.recording);
@@ -623,7 +656,11 @@ els.pauseV.textContent = S.pause + '×';
 els.trBtn.classList.toggle('flr-on', S.showTr);
 renderList();
 updateSentenceTr();
-S.sentences.forEach((s, i) => s.els.forEach(el => el.classList.toggle('flr-cur', i === S.cur)));
+const blur = hidesText() && panel.style.display !== 'none';
+S.sentences.forEach((s, i) => s.els.forEach(el => {
+el.classList.toggle('flr-cur', i === S.cur);
+el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
+}));
 const el = n && S.sentences[S.cur].els[0];
 if (el && (S.speaking || S.waiting)) {
 const r = el.getBoundingClientRect();
@@ -636,6 +673,7 @@ if (!panel) buildUI();
 if (S.url !== location.href || !S.sentences.length || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) {
 stop();
 S.cur = store.get('pos:' + location.pathname, 0);
+S.revealed = false;
 prepare();
 }
 panel.style.display = '';
@@ -647,7 +685,7 @@ stop();
 if (S.recording && S.rec) S.rec.stop();
 hidePop();
 if (panel) panel.style.display = 'none';
-S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur')));
+S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
 if (launch) launch.style.display = '';
 }
 function ensureStyle() {
