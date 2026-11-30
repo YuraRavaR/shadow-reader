@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   if (window.__flr) {
     if (window.__flr.version === VERSION) { window.__flr.open(); return; }
     // an older version is loaded on this page: shut it down and take over
