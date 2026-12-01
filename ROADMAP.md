@@ -26,6 +26,7 @@ No version is planned yet. Everything below is not in priority order.
 ## Other
 
 - [x] **Any website, not only Fabulang** — articles, blogs, documentation (done in v1.4).
+- [x] **Text the page doesn't show the app.** Read copied text («З буфера» / C), e.g. a Jira app's test case inside another site's iframe (done in v1.10).
 - [ ] **Mark stories as finished.** See which stories you've already worked through.
 - [ ] **Daily practice count.** How many sentences you practised each day.
 - [ ] **Target language setting** (maybe, if it goes public). Translate into a language other than Ukrainian; touches UI strings, translation calls and the AI prompt.

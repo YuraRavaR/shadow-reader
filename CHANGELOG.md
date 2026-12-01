@@ -2,6 +2,12 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.10.0 — 2026-12-01
+
+- New «📋 З буфера» button (C): copy text the app can't see on the page — for example a test case in a Jira app — and it is read sentence by sentence.
+- The copied text starts from its first sentence and doesn't move your place in the article; if Chrome won't let the app read the clipboard, a field in the panel takes Ctrl+V instead.
+- Translating a word selected in a text field now opens the popup next to the field and saves the field's sentence with the word; password fields are ignored.
+
 ## 1.9.0 — 2026-11-30
 
 - New «Спершу повільно» toggle (🐢 / S): hear each sentence at 0.7× first, then, after a short pause, at the speed set on the slider; your choice is remembered.
