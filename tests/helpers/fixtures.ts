@@ -32,9 +32,13 @@ export const URLS = {
   fabulang: 'https://www.fabulang.com/en/en/stories/b1-just-be-confident',
   blog: 'https://blog.example.com/why-playwright',
   docs: 'https://docs.example.dev/locators',
+  /** A Jira page whose test case is shown by an app in an iframe from another site (FRAME_URL). */
+  framed: 'https://jira.example.com/jira/software/projects/ONE/apps/zephyr',
 } as const;
 type Site = keyof typeof URLS;
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html' };
+/** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
+export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 
 /**
  * Browser APIs the script depends on are replaced with fakes:
@@ -98,6 +102,7 @@ export class Reader {
   async open(site: Site, { strictCsp = false } = {}) {
     const headers: Record<string, string> = strictCsp ? { 'Content-Security-Policy': "script-src 'self'" } : {};
     await this.page.route(URLS[site], r => r.fulfill({ path: join(__dirname, '..', 'fixtures', FIXTURE[site]), contentType: 'text/html; charset=utf-8', headers }));
+    if (site === 'framed') await this.page.route(FRAME_URL, r => r.fulfill({ path: join(__dirname, '..', 'fixtures', 'framed-case.html'), contentType: 'text/html; charset=utf-8' }));
     await this.page.goto(URLS[site]);
   }
   /**

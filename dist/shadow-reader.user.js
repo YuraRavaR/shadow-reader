@@ -71,6 +71,8 @@
     url: null,
     rec: null, recChunks: [], recUrl: null, recording: false,
     showTr: store.get('showTr', false), trFor: -1,
+    clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
+    note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     // per current sentence, reset on every sentence change (resetSentence):
     revealed: false,    // the sentence is shown in a mode that hides text
     result: null        // «Диктант»: the checked words (compareWords), null until checked
@@ -215,12 +217,37 @@
     block.dataset.flrDone = '1';
   }
 
+  // sentences of a text that isn't on the page as blocks (a selection, the clipboard); a line break ends a sentence
+  function textSentences(text) {
+    const out = [];
+    text.split(/\n+/).forEach(line => splitSentences(line).forEach(t => out.push({ text: t, els: [] })));
+    return out;
+  }
+
+  // ---------- selection ----------
+  // A selection inside a text field: Chrome's getSelection() gives its text but not where it is (the range sits on
+  // <body>), so the field is returned with it: {el, text}. A password field or one of the panel's own fields gives
+  // no text. null when the focus isn't in a text field.
+  const TEXT_INPUT = /^(text|search|url|email|tel|password)$/;
+  function fieldSelection() {
+    const f = document.activeElement;
+    if (!f || !(f.tagName === 'TEXTAREA' || f.tagName === 'INPUT' && TEXT_INPUT.test(f.type))) return null;
+    const hidden = f.type === 'password' || !!f.closest('#flr-panel,#flr-pop');
+    return { el: f, text: hidden ? '' : f.value.slice(f.selectionStart, f.selectionEnd) };
+  }
+  function selectedText() {
+    const fs = fieldSelection();
+    if (fs) return fs.text;
+    return (window.getSelection && window.getSelection().toString()) || '';
+  }
+
   function prepare() {
     S.sentences = [];
-    const sel = (window.getSelection && window.getSelection().toString().trim()) || '';
+    S.clip = false; S.note = '';
+    const sel = selectedText().trim();
     if (sel.length > 30) {
       // read only the selected text
-      sel.split(/\n+/).forEach(line => splitSentences(line).forEach(t => S.sentences.push({ text: t, els: [] })));
+      S.sentences = textSentences(sel);
     } else {
       findBlocks().forEach(wrapBlock);
     }
@@ -269,7 +296,8 @@
     clearTimer();
     if (i !== S.cur) resetSentence();
     S.cur = i;
-    store.set('pos:' + location.pathname, i);
+    S.note = '';
+    if (!S.clip) store.set('pos:' + location.pathname, i);
     if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
     synth.cancel();
     S.speaking = true; // also through the pause between the slow and the normal pass
@@ -375,6 +403,30 @@
     update();
     els.input.focus();
   }
+
+  // ---------- text from the clipboard («З буфера» / C) ----------
+  // For text the app can't reach, such as another site's iframe: copy it there, then read it here. Chrome asks once per
+  // site to allow reading the clipboard; when that fails, a field takes a Ctrl+V instead (pasting needs no permission).
+  async function fromClipboard() {
+    let text;
+    try { text = await navigator.clipboard.readText(); } catch (e) { showPaste(); return; }
+    useText(text);
+  }
+  // replaces the current text; starts at sentence 1 and never saves its position (the page's saved position is kept).
+  // It stays until the next «З буфера» or until the URL changes (open() scans the page again then).
+  function useText(text) {
+    if (!/\p{L}/u.test(text || '')) { S.note = 'У буфері немає тексту — скопіюй (Ctrl+C) і спробуй ще'; update(); return; }
+    stop();
+    S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+    S.sentences = textSentences(text);
+    S.clip = true; S.cur = 0; S.url = location.href; S.trFor = -1; S.note = '';
+    resetSentence();
+    hidePaste();
+    update();
+    if (dictating()) els.input.focus();
+  }
+  function showPaste() { els.paste.value = ''; els.paste.style.display = ''; els.paste.focus(); }
+  function hidePaste() { if (els.paste) { els.paste.style.display = 'none'; els.paste.blur(); } }
 
   // ---------- recording own voice ----------
   async function toggleRec() {
@@ -504,11 +556,13 @@
     if (!IS_FABULANG && !(panel && panel.style.display !== 'none')) return;
     if (e.target.closest && e.target.closest('#flr-panel,#flr-pop,#flr-launch')) return;
     setTimeout(() => {
-      const sel = window.getSelection();
-      const text = sel ? sel.toString().replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+      const fs = fieldSelection(), sel = window.getSelection();
+      const raw = fs ? fs.text : sel ? sel.toString() : '';
+      const text = raw.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
       if (!text || text.length > 300 || !/\p{L}/u.test(text)) { hidePop(); return; }
-      const rect = sel.getRangeAt(0).getBoundingClientRect();
-      showPop(text, rect, contextOf(sel));
+      // in a field: under the field (the word's own position inside it isn't known)
+      if (fs) showPop(text, fs.el.getBoundingClientRect(), fieldContext(fs.el));
+      else showPop(text, sel.getRangeAt(0).getBoundingClientRect(), contextOf(sel));
     }, 10);
   }
   function initTranslator() {
@@ -554,8 +608,16 @@
     let n = sel.anchorNode; if (!n) return '';
     const el = n.nodeType === 1 ? n : n.parentElement; if (!el) return '';
     const s = el.closest('.flr-s');
-    const known = s && S.sentences[+s.dataset.i];
-    let t = known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textContent;
+    const k = s && S.sentences[+s.dataset.i];
+    const known = k && k.els.includes(s) ? k : null; // not when the text came from the clipboard
+    return cap(known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textContent);
+  }
+  // the sentence of a text field's value that holds the selection
+  function fieldContext(f) {
+    const v = f.value, r = sentenceRanges(v).find(r => r.e > f.selectionStart);
+    return cap(r ? v.slice(r.s, r.e) : v);
+  }
+  function cap(t) {
     t = t.replace(/\s+/g, ' ').trim();
     return t.length > 300 ? t.slice(0, 300) + '…' : t;
   }
@@ -641,8 +703,8 @@
   #flr-panel .flr-x{background:none;border:0;color:#9aa4b2;font-size:18px;padding:0 4px}
   #flr-panel .flr-keys{margin-top:8px;color:#7d8590;font-size:11.5px}
   #flr-panel .flr-sep{flex:1}
-  #flr-panel .flr-in{width:100%;background:#0d1117;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:8px 10px;font-size:16px;outline:none}
-  #flr-panel .flr-in:focus{border-color:#1f6feb}
+  #flr-panel .flr-in,#flr-panel .flr-paste{width:100%;background:#0d1117;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:8px 10px;font-size:16px;outline:none}
+  #flr-panel .flr-in:focus,#flr-panel .flr-paste:focus{border-color:#1f6feb}
   #flr-panel .flr-result{font-size:17px;margin-top:8px}
   #flr-panel .flr-ok{color:#3fb950}
   #flr-panel .flr-missing{color:#8b949e;text-decoration:line-through}
@@ -651,6 +713,8 @@
   #flr-panel .flr-orig{color:#9aa4b2;font-size:14.5px;margin-top:4px}
   #flr-panel .flr-dict{margin-bottom:10px}
   #flr-panel .flr-tr{font-size:14.5px;color:#9ecbff;margin:-4px 0 10px}
+  #flr-panel .flr-paste{margin-bottom:10px}
+  #flr-panel .flr-note{font-size:13.5px;color:#f2cc60;margin:-4px 0 10px}
   #flr-pop{position:fixed;z-index:2147483647;display:none;max-width:340px;min-width:180px;background:#fff;color:#1d1f23;
     border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:9px 11px;font:14px/1.4 system-ui,sans-serif}
   #flr-pop .flr-pop-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
@@ -686,6 +750,8 @@
       <div class="flr-top"><span><span class="flr-count"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
         <button class="flr-x" title="Закрити (Esc двічі)">✕</button></div>
       <div class="flr-text"></div>
+      <div class="flr-note" style="display:none"></div>
+      <input class="flr-paste" type="text" placeholder="Встав текст: Ctrl+V" autocomplete="off" style="display:none">
       <div class="flr-dict" style="display:none">
         <input class="flr-in" type="text" placeholder="Напиши, що почув(-ла), і натисни Enter" autocomplete="off" autocapitalize="off" spellcheck="false">
         <div class="flr-result"></div>
@@ -703,6 +769,7 @@
         <button data-a="mine" title="Прослухати свій запис (P)">▶ Мій запис</button>
         <button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦 Переклад</button>
         <button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
+        <button data-a="clip" title="Читати скопійований текст (C): для тексту, який програма не бачить на сторінці">📋 З буфера</button>
       </div>
       <div class="flr-row" style="margin-top:8px">
         <label>Режим <select data-a="mode">${Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}</select></label>
@@ -724,6 +791,7 @@
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
       slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=rec]'),
       mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
+      note: panel.querySelector('.flr-note'), paste: panel.querySelector('.flr-paste'),
       keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
       result: panel.querySelector('.flr-result'), orig: panel.querySelector('.flr-orig'),
       rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
@@ -735,7 +803,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
       if (b.classList.contains('flr-x')) return close();
-      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords })[b.dataset.a]?.();
+      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
       b.blur();
     });
     els.input.addEventListener('keydown', e => {
@@ -743,6 +811,11 @@
       if (e.key === 'Enter') { e.preventDefault(); if (!S.result) checkDictation(); else if (S.cur < S.sentences.length - 1) next(); }
       else if (e.key === 'Tab') { e.preventDefault(); playCur(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); els.input.blur(); }
+    });
+    els.paste.addEventListener('paste', e => { e.preventDefault(); useText(e.clipboardData ? e.clipboardData.getData('text/plain') : ''); });
+    els.paste.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidePaste(); }
+      else if (e.key === 'Enter') { e.preventDefault(); useText(els.paste.value); }
     });
     els.mode.addEventListener('change', () => setMode(els.mode.value));
     els.voice.addEventListener('change', () => { S.voiceURI = els.voice.value; store.set('voice', S.voiceURI); playCur(); els.voice.blur(); });
@@ -755,7 +828,7 @@
     let clickTimer = null;
     document.addEventListener('click', e => {
       const s = e.target.closest && e.target.closest('.flr-s');
-      if (!s || !panel || panel.style.display === 'none') return;
+      if (!s || S.clip || !panel || panel.style.display === 'none') return; // clipboard text isn't on the page
       if (e.target.closest('a,button,input,label,summary')) return; // keep links and controls working
       clearTimeout(clickTimer);
       if (e.detail > 1) return;
@@ -787,6 +860,7 @@
     else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
     else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
     else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
+    else if (k === 'c' || k === 'C' || k === 'с' || k === 'С') fromClipboard();
     else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
     else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
     else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
@@ -818,7 +892,7 @@
     return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
       hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !inDictation && 'A — авто-пауза',
       'S — спершу повільно', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
-      'подвійний клік / виділення — переклад слова', 'L — мої слова'].filter(Boolean).join(' · ');
+      'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера'].filter(Boolean).join(' · ');
   }
 
   function renderVoices() {
@@ -835,7 +909,9 @@
   function update() {
     if (!panel) return;
     const n = S.sentences.length;
-    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}` : 'Текст не знайдено';
+    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : 'Текст не знайдено';
+    els.note.style.display = S.note ? '' : 'none';
+    els.note.textContent = S.note;
     els.text.style.display = dictating() && n ? 'none' : '';
     els.dict.style.display = dictating() && n ? '' : 'none';
     els.result.style.display = els.orig.style.display = S.result ? '' : 'none';
@@ -844,7 +920,7 @@
       : `<span class="flr-w flr-${r.kind}">${esc(r.word)}</span>`).join(' ');
     els.orig.textContent = S.result ? S.sentences[S.cur].text : '';
     els.input.readOnly = !!S.result; // the next Enter moves on
-    els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : 'Не вдалося знайти текст історії. Виділи потрібний текст мишкою і натисни кнопку/закладку ще раз.';
+    els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
     els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
     els.reveal.style.display = hidesText() ? '' : 'none';
     els.reveal.disabled = !textHidden();
@@ -893,6 +969,7 @@
     stop();
     if (S.recording && S.rec) S.rec.stop();
     hidePop();
+    hidePaste();
     if (panel) panel.style.display = 'none';
     S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
     if (launch) launch.style.display = '';
