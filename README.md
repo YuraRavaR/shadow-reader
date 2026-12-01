@@ -38,6 +38,14 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   word pronunciation (🔊 in the translation popup) is unchanged.
 - **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
+  A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
+  field's sentence; password fields are never read or translated.
+- **Text from the clipboard** (📋 «З буфера» / `C`) — for text the app can't see on the page, such as a test case in a
+  Jira app, which is another site's iframe: copy it there (`Ctrl+C`) and press «З буфера». The copied text replaces the
+  current one and is read sentence by sentence from the start, in the page's language; «T», «Без тексту» and «Диктант»
+  work as usual, nothing is highlighted on the page, and the article's saved position is kept. It stays until the next
+  «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
+  refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
 - **Voices** — uses the browser's speech engine; pick any installed voice and speed.
@@ -73,6 +81,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `M` / `P` | record yourself / play your recording |
 | `T` | translation of the current sentence |
 | `L` | my words list |
+| `C` | read the copied text («З буфера») |
 | `Esc` / `Esc Esc` | stop / close the panel; in the «Диктант» field `Esc` leaves the field |
 
 ## Roadmap
