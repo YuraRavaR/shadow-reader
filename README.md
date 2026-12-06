@@ -104,6 +104,8 @@ npm test          # builds dist/ and docs/, then runs the Playwright tests
   prints the current version's `CHANGELOG.md` section (bullets only), which becomes the GitHub Release body.
 - `tests/` — Playwright Test specs. Speech synthesis and translation APIs are replaced with fakes
   (`tests/helpers/fixtures.ts`), pages are served from `tests/fixtures/` via `page.route`.
+- `exploratory/` — exploratory testing of the bookmarklet on live sites in real Chrome: the sites and charters, session
+  reports, the open findings to re-check, and small scripts to drive Chrome ([exploratory/README.md](exploratory/README.md)).
 - Built files in `dist/`, `docs/index.html` and `docs/shadow-reader.js` are committed (Tampermonkey and GitHub Pages install from them); CI checks they are up to date.
 
 ## License
