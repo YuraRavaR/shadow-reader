@@ -29,6 +29,7 @@ No version is planned yet. Everything below is not in priority order.
 - [x] **Any website, not only Fabulang** — articles, blogs, documentation (done in v1.4).
 - [x] **Text the page doesn't show the app.** Read copied text («З буфера» / C), e.g. a Jira app's test case inside another site's iframe (done in v1.10).
 - [x] **A panel that stays out of the way.** Settings in a ⚙ section, a panel you can resize and move, and «Без голосу» (🔇) for reading with the translation (done in v1.11).
+- [x] **Jira issue pages.** Read a Jira Cloud issue's summary, description and comments; a click goes to the sentence instead of opening Jira's editor (done in v1.12).
 - [ ] **Mark stories as finished.** See which stories you've already worked through.
 - [ ] **Daily practice count.** How many sentences you practised each day.
 - [ ] **Target language setting** (maybe, if it goes public). Translate into a language other than Ukrainian; touches UI strings, translation calls and the AI prompt.

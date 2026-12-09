@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shadow Reader
 // @namespace    https://github.com/YuraRavaR/shadow-reader
-// @version      1.11.0
+// @version      1.12.0
 // @description  Listen to any web page sentence by sentence, repeat after the voice, record yourself, translate words to Ukrainian and collect them for Anki
 // @author       Yurii Kochubailo
 // @homepageURL  https://github.com/YuraRavaR/shadow-reader
@@ -26,7 +26,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   if (window.__flr) {
     if (window.__flr.version === VERSION) { window.__flr.open(); return; }
     // an older version is loaded on this page: shut it down and take over

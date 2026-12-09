@@ -2,6 +2,11 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.12.0 — 2026-12-09
+
+- Jira issue pages: the panel reads the issue's own text — the summary, the description and the comments, in page order — and skips field labels, the other fields, comment authors and dates. A description or comment open in Jira's editor is left alone.
+- On a Jira issue, while the panel is open, a click on a sentence goes to it and a double-click translates a word, without opening Jira's editor. Links and mentions still work, and with the panel closed a click opens the editor as usual.
+
 ## 1.11.0 — 2026-12-09
 
 - Double-click a word in the panel, or select a phrase there, to translate it and save it to «Мої слова» with the sentence. This works for text read «З буфера», which isn't on the page, and for the original shown after a «Диктант» check.
