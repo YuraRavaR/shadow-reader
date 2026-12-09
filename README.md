@@ -51,6 +51,11 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
   A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
   field's sentence; password fields are never read or translated.
+  Words in the panel translate too: the sentence the panel shows (also text read «З буфера», which isn't on the page)
+  and, in «Диктант», the original under the result. The popup opens above the panel (below it when the panel is at the
+  top of the window), and a word saved from there gets the current sentence as its context. Nothing to translate while
+  «Без тексту» hides the sentence; the sentence translation, the «Диктант» result line and the panel's fields don't
+  open the popup.
 - **Text from the clipboard** (📋 «З буфера» / `C`) — for text the app can't see on the page, such as a test case in a
   Jira app, which is another site's iframe: copy it there (`Ctrl+C`) and press «З буфера». The copied text replaces the
   current one and is read sentence by sentence from the start, in the page's language; «T», «Без тексту» and «Диктант»

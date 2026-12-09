@@ -572,12 +572,18 @@
     });
   }
   // under the word, else above it; if the panel is in the way of both, beside the panel. Never over the panel,
-  // wherever it was moved, and inside the window when there is room.
+  // wherever it was moved, and inside the window when there is room. A word in the panel's own text: above the
+  // panel, or below it when there is no room above (the panel was moved to the top).
   function placePop(rect) {
     const w = pop.offsetWidth, ht = pop.offsetHeight, M = 8, vw = window.innerWidth, vh = window.innerHeight;
     const pr = panel && panel.style.display !== 'none' ? panel.getBoundingClientRect() : null;
     const clear = (l, t) => !pr || l >= pr.right + M || l + w <= pr.left - M || t >= pr.bottom + M || t + ht <= pr.top - M;
     const centred = Math.max(M, Math.min(vw - w - M, rect.left + rect.width / 2 - w / 2));
+    if (pr && rect.top >= pr.top && rect.bottom <= pr.bottom && rect.left >= pr.left && rect.right <= pr.right) {
+      pop.style.left = centred + 'px';
+      pop.style.top = (pr.top - ht - M >= M ? pr.top - ht - M : pr.bottom + M) + 'px';
+      return;
+    }
     const lefts = [centred].concat(pr ? [pr.left - M - w, pr.right + M].filter(l => l >= M && l + w <= vw - M) : []);
     const tops = [rect.bottom + M, rect.top - ht - M].filter(t => t >= M && t + ht <= vh - M);
     // no free spot (a small window): on the side of the word away from the panel; with the panel below the word (or
@@ -588,17 +594,32 @@
     pop.style.left = left + 'px';
     pop.style.top = top + 'px';
   }
+  // the panel's text a word can be translated from: the sentence (not while «Без тексту» hides it) and, after a
+  // «Диктант» check, the original under the result. null for the rest of the panel and for anything outside it
+  function panelText(n) {
+    const el = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (!el || !panel || !S.sentences.length) return null;
+    if (els.text.contains(el) && !dictating() && !textHidden()) return els.text;
+    if (els.orig.contains(el) && S.result) return els.orig;
+    return null;
+  }
   function onMouseUp(e) {
     if (!IS_FABULANG && !(panel && panel.style.display !== 'none')) return;
-    if (e.target.closest && e.target.closest('#flr-panel,#flr-pop,#flr-launch')) return;
+    if (e.target.closest && e.target.closest('#flr-pop,#flr-launch')) return;
+    if (e.target.closest && e.target.closest('#flr-panel') && !panelText(e.target)) return;
     setTimeout(() => {
       const fs = fieldSelection(), sel = window.getSelection();
+      const range = !fs && sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      const node = range && range.commonAncestorContainer;
+      const fromPanel = !!(node && panel && panel.contains(node));
+      if (fromPanel && !panelText(node)) { hidePop(); return; }
       const raw = fs ? fs.text : sel ? sel.toString() : '';
       const text = raw.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
       if (!text || text.length > 300 || !/\p{L}/u.test(text)) { hidePop(); return; }
       // in a field: under the field (the word's own position inside it isn't known)
       if (fs) showPop(text, fs.el.getBoundingClientRect(), fieldContext(fs.el));
-      else showPop(text, sel.getRangeAt(0).getBoundingClientRect(), contextOf(sel));
+      // the panel shows exactly the current sentence
+      else showPop(text, range.getBoundingClientRect(), fromPanel ? cap(S.sentences[S.cur].text) : contextOf(sel));
     }, 10);
   }
   function initTranslator() {

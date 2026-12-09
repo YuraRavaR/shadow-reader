@@ -258,6 +258,26 @@ export class Reader {
     }, word);
     await this.page.mouse.dblclick(box.x, box.y);
   }
+  /**
+   * Double-clicks a word in the panel (`dblclickWord` skips the panel): the first visible place that shows it, or
+   * only inside `within`, e.g. `.flr-orig`. Not in a text field: there the word is part of the field's value.
+   */
+  async dblclickPanelWord(word: string, within = '') {
+    const box = await this.panel.evaluate((panel, [w, within]) => {
+      const root = within ? panel.querySelector(within)! : panel;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const n = walker.currentNode as Text;
+        const i = n.data.search(new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, 'u')); // also Ukrainian words
+        if (i < 0 || !n.parentElement?.checkVisibility()) continue;
+        const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+        const b = r.getBoundingClientRect();
+        return { x: b.left + 2, y: b.top + b.height / 2 };
+      }
+      throw new Error(`word "${w}" not found in the panel`);
+    }, [word, within]);
+    await this.page.mouse.dblclick(box.x, box.y);
+  }
 }
 
 export const test = base.extend<{ reader: Reader; pageErrors: string[] }>({
