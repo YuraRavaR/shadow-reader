@@ -239,13 +239,13 @@ test.describe('Panel size and place', () => {
       .filter(b => getComputedStyle(b).display !== 'none')
       .map(b => [(getComputedStyle(b, '::before').content.replace(/^"|"$|^none$/g, '') + b.innerText).trim(), b.title]));
     const wide = await shown();
-    expect(wide.map(([text]) => text)).toEqual(['⏮', '▶ Слухати', '⏭', 'Авто-пауза', '🐢', '🎙 Записати себе', '▶ Мій запис',
+    expect(wide.map(([text]) => text)).toEqual(['⏮', '▶ Слухати', '⏭', 'Авто-пауза', '🐢', '🔇', '🎙 Записати себе', '▶ Мій запис',
       '🇺🇦 Переклад', '📒 Мої слова (0)', '📋 З буфера', '⚙']);
 
     await reader.dragPanel('e', -(788 - 580), 0);
     expect((await reader.panelBox()).width).toBeCloseTo(580, 0);
     const narrow = await shown();
-    expect(narrow.map(([text]) => text)).toEqual(['⏮', '▶', '⏭', '🔁', '🐢', '🎙', '▶', '🇺🇦', '📒', '📋', '⚙']);
+    expect(narrow.map(([text]) => text)).toEqual(['⏮', '▶', '⏭', '🔁', '🐢', '🔇', '🎙', '▶', '🇺🇦', '📒', '📋', '⚙']);
     expect(narrow.map(([, title]) => title)).toEqual(wide.map(([, title]) => title));
     await page.keyboard.press('Space');
     await expect(reader.button('play')).toHaveText('■', { useInnerText: true });

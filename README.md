@@ -41,6 +41,12 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   slider at 0.7× or lower the sentence is spoken once. Stopping or moving to another sentence before the normal pass
   cancels it; auto-pause leaves its pause after the normal pass. Works in every mode and is remembered for the site;
   word pronunciation (🔊 in the translation popup) is unchanged.
+- **«Без голосу»** (🔇 / `N`) — for reading with the translation instead of listening: `←`, `→`, ⏮ / ⏭ and a click on a
+  sentence only move to it (the counter, the highlight on the page and the translation `T` follow, the page scrolls to
+  it) and nothing is spoken. `Space` / ▶ still plays the current sentence, slowly first if 🐢 is on. Turning it on stops
+  the sentence being spoken and an auto-pause wait. Auto-pause is off while it is on (its button is inactive) and comes
+  back when it is turned off. In «Диктант» it is ignored and inactive: every sentence is spoken there. Remembered for
+  the site; word pronunciation (🔊) and «▶ Мій запис» are unaffected.
 - **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
   A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
@@ -90,6 +96,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `Tab` | in the «Диктант» field: play the sentence again |
 | `A` | auto-pause mode on/off |
 | `S` | «Спершу повільно» on/off: each sentence at 0.7×, then at your speed |
+| `N` | «Без голосу» on/off: move between sentences without speaking them |
 | `M` / `P` | record yourself / play your recording |
 | `T` | translation of the current sentence |
 | `L` | my words list |

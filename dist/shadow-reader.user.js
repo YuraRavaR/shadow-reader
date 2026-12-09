@@ -61,6 +61,7 @@
     rate: store.get('rate', 0.9),
     auto: store.get('auto', false),
     slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
+    mute: store.get('mute', false), // «Без голосу»: moving to a sentence doesn't speak it (ignored in «Диктант», see silent)
     pause: store.get('pause', 1.5),
     voiceURI: store.get('voice', ''),
     mode: Object.prototype.hasOwnProperty.call(MODES, savedMode) ? savedMode : 'reading',
@@ -76,6 +77,7 @@
     section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
     clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
+    follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
     // per current sentence, reset on every sentence change (resetSentence):
     revealed: false,    // the sentence is shown in a mode that hides text
     result: null        // «Диктант»: the checked words (compareWords), null until checked
@@ -88,6 +90,9 @@
   const hidesText = () => MODES[S.mode].hides;
   const textHidden = () => hidesText() && !S.revealed;
   const dictating = () => !!MODES[S.mode].dictation;
+  const silent = () => S.mute && !dictating(); // «Диктант» can't work without sound: there every sentence is spoken
+  // «Авто-пауза» is off in «Диктант» and with «Без голосу» (its pause is measured from the speech); the setting is kept
+  const autoOff = () => dictating() || silent();
 
   // ---------- sentence splitting (returns offsets, so the page markup can be kept) ----------
   function sentenceRanges(raw) {
@@ -298,14 +303,29 @@
     update();
   }
 
-  function speak(i) {
-    if (!S.sentences.length) return;
+  // make sentence i the current one (clamped): what every move does, spoken or not; returns the index
+  function select(i) {
     i = Math.max(0, Math.min(S.sentences.length - 1, i));
     clearTimer();
     if (i !== S.cur) resetSentence();
     S.cur = i;
     S.note = '';
     if (!S.clip) store.set('pos:' + location.pathname, i);
+    return i;
+  }
+
+  // a move (← →, ⏮ ⏭, a click on a sentence): speaks the sentence, unless «Без голосу» is on
+  function goTo(i) {
+    if (!S.sentences.length) return;
+    if (!silent()) return speak(i);
+    select(i);
+    S.follow = true; // nothing is spoken, so update() scrolls to the sentence once
+    stop(); // a sentence still being spoken is cut off
+  }
+
+  function speak(i) {
+    if (!S.sentences.length) return;
+    i = select(i);
     if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
     synth.cancel();
     S.speaking = true; // also through the pause between the slow and the normal pass
@@ -327,7 +347,7 @@
       S.utter = null;
       if (after) return after();
       S.speaking = false;
-      if (S.auto && !dictating() && S.cur < S.sentences.length - 1) { // «Диктант» ignores auto-pause (the setting is kept)
+      if (S.auto && !autoOff() && S.cur < S.sentences.length - 1) {
         const dur = started ? performance.now() - started : 2000;
         S.waiting = true;
         S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, Math.max(1200, dur * S.pause));
@@ -341,8 +361,8 @@
   }
 
   const playCur = () => speak(S.cur);
-  const next = () => speak(S.cur + 1);
-  const prev = () => speak(S.cur - 1);
+  const next = () => goTo(S.cur + 1);
+  const prev = () => goTo(S.cur - 1);
   function togglePlay() { (S.speaking || S.waiting) ? stop() : playCur(); }
   // 👁 / V: show the current sentence; in «Диктант» it means "I give up": check what is typed so far
   function reveal() { if (!textHidden()) return; if (dictating()) return checkDictation(); S.revealed = true; update(); }
@@ -806,6 +826,7 @@
         <button data-a="reveal" title="Показати текст (V)">👁</button>
         <button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)"><span class="flr-lbl">Авто-пауза</span></button>
         <button data-a="slow" title="Спершу повільно: кожне речення спершу на 0.7×, потім на твоїй швидкості (S)">🐢</button>
+        <button data-a="mute" title="Без голосу: перехід між реченнями без озвучки (N)">🔇</button>
         <button data-a="rec" title="Записати себе (M)"></button>
         <button data-a="mine" title="Прослухати свій запис (P)">▶<span class="flr-lbl"> Мій запис</span></button>
         <button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦<span class="flr-lbl"> Переклад</span></button>
@@ -833,7 +854,7 @@
       settings: panel.querySelector('.flr-set'), settingsBtn: panel.querySelector('[data-a=settings]'),
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
-      slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=rec]'),
+      slow: panel.querySelector('[data-a=slow]'), mute: panel.querySelector('[data-a=mute]'), rec: panel.querySelector('[data-a=rec]'),
       mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
       note: panel.querySelector('.flr-note'), paste: panel.querySelector('.flr-paste'),
       keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
@@ -847,7 +868,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
       if (b.classList.contains('flr-x')) return close();
-      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
+      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
       b.blur();
     });
     els.input.addEventListener('keydown', e => {
@@ -868,7 +889,7 @@
     els.pause.addEventListener('input', () => { S.pause = +els.pause.value; store.set('pause', S.pause); update(); });
     els.pause.addEventListener('change', () => els.pause.blur());
 
-    // single click on a sentence = play it; double click = select word for translation (so wait to tell them apart)
+    // single click on a sentence = go to it (goTo); double click = select word for translation (so wait to tell them apart)
     let clickTimer = null;
     document.addEventListener('click', e => {
       const s = e.target.closest && e.target.closest('.flr-s');
@@ -878,7 +899,7 @@
       if (e.detail > 1) return;
       clickTimer = setTimeout(() => {
         if (String(window.getSelection && window.getSelection()).trim()) return; // user is selecting a word
-        speak(+s.dataset.i);
+        goTo(+s.dataset.i);
       }, 280);
     });
 
@@ -901,6 +922,7 @@
     else if (k === 'ArrowLeft') prev();
     else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
     else if (k === 's' || k === 'S' || k === 'і' || k === 'І') toggleSlow();
+    else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т') toggleMute();
     else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
     else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
     else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
@@ -924,7 +946,7 @@
   }
 
   function toggleAuto() {
-    if (dictating()) return;
+    if (autoOff()) return;
     S.auto = !S.auto; store.set('auto', S.auto);
     if (!S.auto) clearTimer();
     update();
@@ -933,12 +955,20 @@
   // «Спершу повільно»: applies from the next playback
   function toggleSlow() { S.slowFirst = !S.slowFirst; store.set('slowFirst', S.slowFirst); update(); }
 
+  // «Без голосу»: turning it on stops the sentence being spoken and an auto-pause wait. «Диктант» ignores it (the
+  // setting is kept)
+  function toggleMute() {
+    if (dictating()) return;
+    S.mute = !S.mute; store.set('mute', S.mute);
+    if (S.mute && (S.speaking || S.waiting)) stop(); else update();
+  }
+
   // the shortcut hint line under the panel, for the current mode
   function keysHint() {
     const inDictation = dictating();
     return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
-      hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !inDictation && 'A — авто-пауза',
-      'S — спершу повільно', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
+      hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
+      'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
       'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування'].filter(Boolean).join(' · ');
   }
 
@@ -974,9 +1004,11 @@
     els.reveal.disabled = !textHidden();
     els.keys.textContent = keysHint();
     if (S.speaking || S.waiting) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '▶', 'Слухати');
-    els.auto.classList.toggle('flr-on', S.auto && !dictating());
-    els.auto.disabled = dictating();
+    els.auto.classList.toggle('flr-on', S.auto && !autoOff());
+    els.auto.disabled = autoOff();
     els.slow.classList.toggle('flr-on', S.slowFirst);
+    els.mute.classList.toggle('flr-on', silent());
+    els.mute.disabled = dictating();
     els.rec.classList.toggle('flr-rec', S.recording);
     if (S.recording) setLabel(els.rec, '■', 'Стоп запис'); else setLabel(els.rec, '🎙', 'Записати себе');
     els.mine.disabled = !S.recUrl;
@@ -994,7 +1026,8 @@
       el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
     }));
     const el = n && S.sentences[S.cur].els[0];
-    if (el && (S.speaking || S.waiting)) {
+    const scrollOnce = S.follow; S.follow = false;
+    if (el && (S.speaking || S.waiting || scrollOnce)) {
       // keep it in the part of the window the panel leaves free: above the panel, or under it when it was moved up
       const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
       const under = S.layout && vh - pr.bottom > pr.top;
