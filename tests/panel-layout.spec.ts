@@ -1,7 +1,7 @@
 import { test, expect, type Reader } from './helpers/fixtures';
 import type { Page } from '@playwright/test';
 
-// The default viewport is 1280×720: the default panel is 760px wide, centred, 14px above the window's bottom.
+// The default viewport is 1280×720: the default panel is 788px wide (760 and its padding), centred, 14px above the window's bottom.
 const VW = 1280, VH = 720;
 
 /** Changes the window size and waits two frames: the browser reports a resize on its next frame. */
@@ -280,6 +280,43 @@ test.describe('Panel size and place', () => {
       await reader.dblclickWord('whispered');
       await apart(reader);
     });
+  });
+
+  test('a panel made small while a section was open is still at least 180px tall once the section closes', async ({ reader }) => {
+    await reader.dragPanel('w', -400, 0);
+    await reader.dragPanel('e', 400, 0); // the whole window wide: the buttons take one row, so the rest of the panel is short
+    await reader.openSettings();
+    await reader.dragPanel('n', 0, 600);
+    await reader.button('settings').click();
+    await expect(reader.settings).toBeHidden();
+    expect((await reader.panelBox()).height).toBeGreaterThanOrEqual(179.5);
+  });
+
+  test('moving the panel in a small window keeps the chosen size for when the window is large again', async ({ reader, page }) => {
+    await reader.dragPanel('n', 0, -250);
+    await reader.dragPanel('top', 0, -50);
+    const chosen = await reader.panelBox();
+    await resizeWindow(page, { width: 700, height: 360 });
+    await reader.dragPanel('top', 0, 20);
+    await resizeWindow(page, { width: VW, height: VH });
+    const q = await reader.panelBox();
+    expect(q.width).toBeCloseTo(chosen.width, 0);
+    expect(q.height).toBeCloseTo(chosen.height, 0);
+  });
+
+  test('playback scrolls the sentence into the part of the window the panel leaves free, also when it is at the top', async ({ reader, page }) => {
+    await page.addStyleTag({ content: 'main p { margin: 500px 0 }' }); // a long page that playback has to scroll
+    await reader.dragPanel('top', 0, -1500);
+    await reader.dragPanel('s', 0, 100);
+    const covered = async (i: number) => {
+      const s = (await reader.sentence(i).boundingBox())!, p = await reader.panelBox();
+      return s.y < p.y + p.height && p.y < s.y + s.height || s.y < 0 || s.y + s.height > VH;
+    };
+    await page.keyboard.press('Space');
+    for (let i = 1; i <= 4; i++) {
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => covered(i), { message: `sentence ${i} hidden under the panel or off-screen` }).toBe(false);
+    }
   });
 
   test('the cursor changes near the edges and corners, and shows «move» over the top row', async ({ reader }) => {

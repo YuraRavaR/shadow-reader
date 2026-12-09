@@ -64,7 +64,7 @@
   // the layout is per site even in the userscript: a panel fitted to Jira's page doesn't fit a blog's
   function savedLayout() {
     const L = store.get('layout', null);
-    return L && ['x', 'y', 'w', 'h'].every(k => typeof L[k] === 'number' && isFinite(L[k])) ? L : null;
+    return L && ['x', 'bottom', 'w', 'h'].every(k => typeof L[k] === 'number' && isFinite(L[k])) ? L : null;
   }
   const hidesText = () => MODES[S.mode].hides;
   const textHidden = () => hidesText() && !S.revealed;
@@ -541,8 +541,10 @@
     const centred = Math.max(M, Math.min(vw - w - M, rect.left + rect.width / 2 - w / 2));
     const lefts = [centred].concat(pr ? [pr.left - M - w, pr.right + M].filter(l => l >= M && l + w <= vw - M) : []);
     const tops = [rect.bottom + M, rect.top - ht - M].filter(t => t >= M && t + ht <= vh - M);
-    // no free spot (a small window): under the word unless that reaches the panel's top, then above it
-    let left = centred, top = rect.bottom + M + ht > (pr ? pr.top : vh) - M ? Math.max(M, rect.top - ht - M) : rect.bottom + M;
+    // no free spot (a small window): on the side of the word away from the panel; with the panel below the word (or
+    // none), under the word unless that reaches the panel's top or the window's bottom, then above it
+    const panelAbove = pr && pr.bottom <= rect.top;
+    let left = centred, top = !panelAbove && rect.bottom + M + ht > (pr ? pr.top : vh) - M ? Math.max(M, rect.top - ht - M) : rect.bottom + M;
     found: for (const l of lefts) for (const t of tops) if (clear(l, t)) { left = l; top = t; break found; }
     pop.style.left = left + 'px';
     pop.style.top = top + 'px';
@@ -974,9 +976,11 @@
     }));
     const el = n && S.sentences[S.cur].els[0];
     if (el && (S.speaking || S.waiting)) {
-      const r = el.getBoundingClientRect();
-      const bottomLimit = window.innerHeight - panel.offsetHeight - 30;
-      if (r.top < 60 || r.bottom > bottomLimit) window.scrollBy({ top: r.top - window.innerHeight * 0.3, behavior: 'smooth' });
+      // keep it in the part of the window the panel leaves free: above the panel, or under it when it was moved up
+      const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
+      const under = S.layout && vh - pr.bottom > pr.top;
+      const lo = under ? pr.bottom + 30 : 60, hi = under ? vh - 30 : S.layout ? pr.top - 30 : vh - panel.offsetHeight - 30;
+      if (r.top < lo || r.bottom > hi) window.scrollBy({ top: r.top - (under ? lo + (vh - lo) * 0.3 : vh * 0.3), behavior: 'smooth' });
     }
   }
 
@@ -1007,7 +1011,7 @@
   }
 
   // ---------- panel size and place ----------
-  // S.layout = {x, y, w, h}: the panel's left edge, its bottom edge's distance from the window's bottom, its width and
+  // S.layout = {x, bottom, w, h}: the panel's left edge, its bottom edge's distance from the window's bottom, its width and
   // the height of its sentence area; null = the default (CSS) layout. Sections add their height on top of `h`, so the
   // panel grows upwards from its bottom edge. What is shown is fitted into the window; S.layout keeps what was chosen.
   const MIN_W = 340, MIN_H = 180, MIN_TH = 44; // the smallest panel; the sentence area keeps at least two lines
@@ -1028,13 +1032,13 @@
     if (panel.style.display === 'none') return; // fitted when it opens: a hidden panel has no height
     const rest = restHeight(), h = Math.min(L.h, Math.max(MIN_TH, vp.h - rest)); // taller than the window: less text
     panel.style.setProperty('--flr-th', h + 'px');
-    const b = clamp(vp.h - L.y, Math.min(h + rest, vp.h), vp.h); // its top would leave the window: shifted down
+    const b = clamp(vp.h - L.bottom, Math.min(h + rest, vp.h), vp.h); // its top would leave the window: shifted down
     panel.style.bottom = (vp.h - b) + 'px';
   }
-  // a drag by a handle (`data-h` of .flr-h: n, s, e, w, ne, nw, se, sw) or by the top row ('move')
+  // a drag by a handle (`data-h` of .flr-h: n, s, e, w, ne, nw, se, sw) or by the top row ('top')
   function startDrag(e, handle) {
     const r = panel.getBoundingClientRect();
-    const base = { x: r.left, w: r.width, b: r.bottom, top: r.top, h: sentenceArea().getBoundingClientRect().height };
+    const base = { x: r.left, w: r.width, b: r.bottom, top: r.top, h: sentenceArea().getBoundingClientRect().height, chosen: S.layout };
     const sx = e.clientX, sy = e.clientY;
     let moved = false;
     const onMove = ev => {
@@ -1052,26 +1056,30 @@
     const onEnd = ev => {
       if (ev.pointerId !== e.pointerId) return;
       if (moved) store.set('layout', S.layout);
-      ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => document.removeEventListener(t, i ? onEnd : onMove, true));
+      document.removeEventListener('pointermove', onMove, true);
+      ['pointerup', 'pointercancel'].forEach(t => document.removeEventListener(t, onEnd, true));
     };
-    ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => document.addEventListener(t, i ? onEnd : onMove, true));
+    document.addEventListener('pointermove', onMove, true);
+    ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, onEnd, true));
   }
   // `base` is the panel as it was shown when the drag started; the sides the handle doesn't name stay where they were
   function dragLayout(handle, base, dx, dy) {
-    const vp = viewport(), has = side => handle !== 'move' && handle.includes(side);
+    const vp = viewport(), has = side => handle !== 'top' && handle.includes(side);
     const right = base.x + base.w;
     let x = base.x, w = base.w;
-    if (handle === 'move') x = clamp(base.x + dx, 0, vp.w - w);
+    if (handle === 'top') x = clamp(base.x + dx, 0, vp.w - w);
     if (has('e')) w = clamp(base.w + dx, MIN_W, vp.w - base.x);
     if (has('w')) { w = clamp(base.w - dx, MIN_W, right); x = right - w; }
-    S.layout = { x, y: vp.h - base.b, w, h: base.h };
+    S.layout = { x, bottom: vp.h - base.b, w, h: base.h };
     applyLayout(); // the width first: it decides how the buttons wrap, so how tall the rest of the panel is
     const rest = restHeight(), minH = Math.max(MIN_TH, MIN_H - rest);
     let b = base.b, h = base.h;
-    if (handle === 'move') b = clamp(base.b + dy, Math.min(h + rest, vp.h), vp.h);
+    if (handle === 'top') b = clamp(base.b + dy, Math.min(h + rest, vp.h), vp.h);
     if (has('s')) { h = clamp(base.h + dy, minH, vp.h - base.top - rest); b = base.top + h + rest; }
     if (has('n')) h = clamp(base.h - dy, minH, base.b - rest);
-    S.layout = { x, y: vp.h - b, w, h: Math.max(0, h) };
+    // a move keeps the chosen size: the panel may be shown smaller only because the window is small now
+    const kept = handle === 'top' && base.chosen;
+    S.layout = { x, bottom: vp.h - b, w: kept ? kept.w : w, h: kept ? kept.h : Math.max(0, h) };
     applyLayout();
   }
   // the panel's height without its sentence area: the rows, the hint line and whatever sections are open
@@ -1079,15 +1087,15 @@
   // the block that shows the sentence: the text, or in «Диктант» the checked words and the original
   function sentenceArea() { return dictating() && S.sentences.length ? els.check : els.text; }
   // a drag starts on a resize handle or on the top row (not on ✕); it must not select page text
-  const dragHandle = e => {
+  const handleAt = e => {
     if (e.button !== 0 || !e.target.closest) return null;
     const hd = e.target.closest('.flr-h');
     if (hd) return hd.dataset.h;
-    return e.target.closest('.flr-top') && !e.target.closest('button') ? 'move' : null;
+    return e.target.closest('.flr-top') && !e.target.closest('button') ? 'top' : null;
   };
   function initLayout() {
-    panel.addEventListener('pointerdown', e => { const hd = dragHandle(e); if (hd) startDrag(e, hd); });
-    panel.addEventListener('mousedown', e => { if (dragHandle(e)) e.preventDefault(); });
+    panel.addEventListener('pointerdown', e => { const hd = handleAt(e); if (hd) startDrag(e, hd); });
+    panel.addEventListener('mousedown', e => { if (handleAt(e)) e.preventDefault(); });
     // a double-click on the top row: back to the default size and place, and nothing remembered for the site
     panel.querySelector('.flr-top').addEventListener('dblclick', e => {
       if (e.target.closest('button')) return;
