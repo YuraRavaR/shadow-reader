@@ -36,6 +36,8 @@ export const URLS = {
   framed: 'https://jira.example.com/jira/software/projects/ONE/apps/zephyr',
 } as const;
 type Site = keyof typeof URLS;
+/** A place to grab the panel: an edge, a corner or the top row. */
+export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
 const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
@@ -195,6 +197,39 @@ export class Reader {
       return `typo:${el.querySelector('.flr-bad')!.textContent}→${el.querySelector('.flr-fix')!.textContent}`;
     }));
   }
+  /** The panel's rectangle as the browser lays it out. */
+  async panelBox() {
+    const box = await this.panel.boundingBox();
+    if (!box) throw new Error('the panel is not shown');
+    return box;
+  }
+  /**
+   * Drags the panel with the mouse: by an edge (`n`, `s`, `e`, `w`), a corner (`ne`, `nw`, `se`, `sw`) or
+   * its top row (`top`, the counter's end, away from ✕), by dx, dy pixels. Returns the point where the drag ended.
+   */
+  async dragPanel(from: Handle, dx: number, dy: number) {
+    const b = await this.panelBox();
+    let x = b.x + b.width / 2, y = b.y + b.height / 2;
+    if (from === 'top') {
+      const t = (await this.top.boundingBox())!;
+      x = t.x + 20; y = t.y + t.height / 2;
+    } else {
+      if (from.includes('n')) y = b.y + 1;
+      if (from.includes('s')) y = b.y + b.height - 1;
+      if (from.includes('w')) x = b.x + 1;
+      if (from.includes('e')) x = b.x + b.width - 1;
+    }
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await this.page.mouse.up();
+    return { x: x + dx, y: y + dy };
+  }
+  /** The mouse cursor the page shows at a point (e.g. `ns-resize` near the panel's top edge). */
+  cursorAt(x: number, y: number) {
+    return this.page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, [x, y]);
+  }
+
   get listButton() { return this.page.locator('#flr-panel [data-a=list]'); }
   button(action: string) { return this.page.locator(`#flr-panel [data-a=${action}]`); }
 

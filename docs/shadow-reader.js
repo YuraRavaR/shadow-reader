@@ -8,7 +8,8 @@ try { window.__flr.close(); } catch (e) {}
 }
 const store = {
 get(k, d) { try { const v = localStorage.getItem('flr-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-set(k, v) { try { localStorage.setItem('flr-' + k, JSON.stringify(v)); } catch (e) {} }
+set(k, v) { try { localStorage.setItem('flr-' + k, JSON.stringify(v)); } catch (e) {} },
+del(k) { try { localStorage.removeItem('flr-' + k); } catch (e) {} }
 };
 const synth = window.speechSynthesis;
 const IS_FABULANG = /(^|\.)fabulang\.com$/.test(location.hostname);
@@ -37,12 +38,17 @@ timer: null,
 url: null,
 rec: null, recChunks: [], recUrl: null, recording: false,
 showTr: store.get('showTr', false), trFor: -1,
+layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
 section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
 clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
 note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
 revealed: false,    // the sentence is shown in a mode that hides text
 result: null        // «Диктант»: the checked words (compareWords), null until checked
 };
+function savedLayout() {
+const L = store.get('layout', null);
+return L && ['x', 'bottom', 'w', 'h'].every(k => typeof L[k] === 'number' && isFinite(L[k])) ? L : null;
+}
 const hidesText = () => MODES[S.mode].hides;
 const textHidden = () => hidesText() && !S.revealed;
 const dictating = () => !!MODES[S.mode].dictation;
@@ -456,11 +462,15 @@ pop.querySelector('.flr-pop-b').textContent = 'Не вдалося перекл�
 });
 }
 function placePop(rect) {
-const w = pop.offsetWidth, ht = pop.offsetHeight;
-let left = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
-const panelTop = panel && panel.style.display !== 'none' ? panel.getBoundingClientRect().top : window.innerHeight;
-let top = rect.bottom + 8;
-if (top + ht > panelTop - 8) top = Math.max(8, rect.top - ht - 8);
+const w = pop.offsetWidth, ht = pop.offsetHeight, M = 8, vw = window.innerWidth, vh = window.innerHeight;
+const pr = panel && panel.style.display !== 'none' ? panel.getBoundingClientRect() : null;
+const clear = (l, t) => !pr || l >= pr.right + M || l + w <= pr.left - M || t >= pr.bottom + M || t + ht <= pr.top - M;
+const centred = Math.max(M, Math.min(vw - w - M, rect.left + rect.width / 2 - w / 2));
+const lefts = [centred].concat(pr ? [pr.left - M - w, pr.right + M].filter(l => l >= M && l + w <= vw - M) : []);
+const tops = [rect.bottom + M, rect.top - ht - M].filter(t => t >= M && t + ht <= vh - M);
+const panelAbove = pr && pr.bottom <= rect.top;
+let left = centred, top = !panelAbove && rect.bottom + M + ht > (pr ? pr.top : vh) - M ? Math.max(M, rect.top - ht - M) : rect.bottom + M;
+found: for (const l of lefts) for (const t of tops) if (clear(l, t)) { left = l; top = t; break found; }
 pop.style.left = left + 'px';
 pop.style.top = top + 'px';
 }
@@ -573,7 +583,7 @@ const toggleSettings = () => toggleSection('settings'); // ⚙ / O: mode, voice,
 function renderList() {
 if (!els.list) return;
 const list = loadWords();
-els.listBtn.textContent = `📒 Мої слова (${list.length})`;
+setLabel(els.listBtn, '📒', `Мої слова (${list.length})`);
 const shown = S.section === 'list';
 els.listBtn.classList.toggle('flr-on', shown);
 els.list.style.display = shown ? '' : 'none';
@@ -594,7 +604,25 @@ background:#1f6feb;color:#fff;font:600 15px/1 system-ui,sans-serif;box-shadow:0 
 #flr-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;width:min(760px,calc(100vw - 20px));
 background:#16181d;color:#eee;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font:14px/1.35 system-ui,sans-serif;padding:12px 14px}
 #flr-panel *{box-sizing:border-box;font-family:inherit}
-#flr-panel .flr-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;color:#9aa4b2;font-size:12px}
+#flr-panel.flr-sized{transform:none;box-sizing:border-box}
+#flr-panel.flr-sized .flr-text{height:var(--flr-th);min-height:0;max-height:none}
+#flr-panel.flr-sized .flr-check{height:var(--flr-th);overflow:auto}
+#flr-panel .flr-h{position:absolute;z-index:1}
+#flr-panel .flr-h[data-h=n],#flr-panel .flr-h[data-h=s]{left:12px;right:12px;height:8px;cursor:ns-resize}
+#flr-panel .flr-h[data-h=e],#flr-panel .flr-h[data-h=w]{top:12px;bottom:12px;width:8px;cursor:ew-resize}
+#flr-panel .flr-h[data-h*=n]{top:-4px}
+#flr-panel .flr-h[data-h*=s]{bottom:-4px}
+#flr-panel .flr-h[data-h*=e]{right:-4px}
+#flr-panel .flr-h[data-h*=w]{left:-4px}
+#flr-panel .flr-h[data-h=nw],#flr-panel .flr-h[data-h=se]{width:16px;height:16px;cursor:nwse-resize}
+#flr-panel .flr-h[data-h=ne],#flr-panel .flr-h[data-h=sw]{width:16px;height:16px;cursor:nesw-resize}
+#flr-panel{container:flr-panel/inline-size}
+@container flr-panel (width < 572px){
+#flr-panel .flr-lbl{display:none}
+#flr-panel [data-a=auto]::before{content:'🔁'}
+#flr-panel button.flr-main{min-width:0}
+}
+#flr-panel .flr-top{cursor:move;user-select:none;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;color:#9aa4b2;font-size:12px}
 #flr-panel .flr-text{font-size:17px;color:#fff;min-height:2.6em;max-height:5.4em;overflow:auto;margin-bottom:10px}
 #flr-panel .flr-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #flr-panel button{background:#2b2f37;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:7px 11px;font-size:14px;cursor:pointer}
@@ -639,6 +667,9 @@ border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22
 #flr-panel .flr-li-c{color:#8b949e;font-size:12.5px}
 `;
 let panel, launch, els = {};
+function setLabel(b, icon, label) {
+if (b.textContent !== icon + ' ' + label) b.innerHTML = icon + '<span class="flr-lbl"> ' + esc(label) + '</span>';
+}
 function h(tag, attrs, html) {
 const e = document.createElement(tag);
 Object.entries(attrs || {}).forEach(([k, v]) => (k === 'class' ? (e.className = v) : e.setAttribute(k, v)));
@@ -656,22 +687,21 @@ panel.innerHTML = `
 <input class="flr-paste" type="text" placeholder="Встав текст: Ctrl+V" autocomplete="off" style="display:none">
 <div class="flr-dict" style="display:none">
 <input class="flr-in" type="text" placeholder="Напиши, що почув(-ла), і натисни Enter" autocomplete="off" autocapitalize="off" spellcheck="false">
-<div class="flr-result"></div>
-<div class="flr-orig"></div>
+<div class="flr-check"><div class="flr-result"></div><div class="flr-orig"></div></div>
 </div>
 <div class="flr-tr" style="display:none"></div>
 <div class="flr-row">
 <button data-a="prev" title="Попереднє (←)">⏮</button>
-<button data-a="play" class="flr-main" title="Слухати / повторити (Пробіл)">▶ Слухати</button>
+<button data-a="play" class="flr-main" title="Слухати / повторити (Пробіл)"></button>
 <button data-a="next" title="Наступне (→)">⏭</button>
 <button data-a="reveal" title="Показати текст (V)">👁</button>
-<button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)">Авто-пауза</button>
+<button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)"><span class="flr-lbl">Авто-пауза</span></button>
 <button data-a="slow" title="Спершу повільно: кожне речення спершу на 0.7×, потім на твоїй швидкості (S)">🐢</button>
-<button data-a="rec" title="Записати себе (M)">🎙 Записати себе</button>
-<button data-a="mine" title="Прослухати свій запис (P)">▶ Мій запис</button>
-<button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦 Переклад</button>
-<button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
-<button data-a="clip" title="Читати скопійований текст (C): для тексту, який програма не бачить на сторінці">📋 З буфера</button>
+<button data-a="rec" title="Записати себе (M)"></button>
+<button data-a="mine" title="Прослухати свій запис (P)">▶<span class="flr-lbl"> Мій запис</span></button>
+<button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦<span class="flr-lbl"> Переклад</span></button>
+<button data-a="list" title="Збережені слова (L)"></button>
+<button data-a="clip" title="Читати скопійований текст (C): для тексту, який програма не бачить на сторінці">📋<span class="flr-lbl"> З буфера</span></button>
 <button data-a="settings" title="Налаштування (O)">⚙</button>
 </div>
 <div class="flr-set" style="display:none"><div class="flr-row">
@@ -684,7 +714,8 @@ panel.innerHTML = `
 <div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
 <div class="flr-items"></div>
 </div>
-<div class="flr-keys"></div>`;
+<div class="flr-keys"></div>
+${['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(d => `<div class="flr-h" data-h="${d}"></div>`).join('')}`;
 document.body.appendChild(panel);
 els = {
 count: panel.querySelector('.flr-count'), modeName: panel.querySelector('.flr-mode'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
@@ -696,7 +727,7 @@ slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=re
 mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
 note: panel.querySelector('.flr-note'), paste: panel.querySelector('.flr-paste'),
 keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
-result: panel.querySelector('.flr-result'), orig: panel.querySelector('.flr-orig'),
+result: panel.querySelector('.flr-result'), orig: panel.querySelector('.flr-orig'), check: panel.querySelector('.flr-check'),
 rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
 pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause')
 };
@@ -738,6 +769,7 @@ speak(+s.dataset.i);
 }, 280);
 });
 document.addEventListener('keydown', onKey, true);
+initLayout();
 if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices); }
 }
 let lastEsc = 0;
@@ -817,12 +849,12 @@ els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? 
 els.reveal.style.display = hidesText() ? '' : 'none';
 els.reveal.disabled = !textHidden();
 els.keys.textContent = keysHint();
-els.play.textContent = (S.speaking || S.waiting) ? '■ Стоп' : '▶ Слухати';
+if (S.speaking || S.waiting) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '▶', 'Слухати');
 els.auto.classList.toggle('flr-on', S.auto && !dictating());
 els.auto.disabled = dictating();
 els.slow.classList.toggle('flr-on', S.slowFirst);
 els.rec.classList.toggle('flr-rec', S.recording);
-els.rec.textContent = S.recording ? '■ Стоп запис' : '🎙 Записати себе';
+if (S.recording) setLabel(els.rec, '■', 'Стоп запис'); else setLabel(els.rec, '🎙', 'Записати себе');
 els.mine.disabled = !S.recUrl;
 els.rateV.textContent = S.rate.toFixed(2) + '×';
 els.pauseV.textContent = S.pause + '×';
@@ -831,6 +863,7 @@ els.settings.style.display = S.section === 'settings' ? '' : 'none';
 els.settingsBtn.classList.toggle('flr-on', S.section === 'settings');
 renderList();
 updateSentenceTr();
+applyLayout();
 const blur = hidesText() && panel.style.display !== 'none';
 S.sentences.forEach((s, i) => s.els.forEach(el => {
 el.classList.toggle('flr-cur', i === S.cur);
@@ -838,9 +871,10 @@ el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
 }));
 const el = n && S.sentences[S.cur].els[0];
 if (el && (S.speaking || S.waiting)) {
-const r = el.getBoundingClientRect();
-const bottomLimit = window.innerHeight - panel.offsetHeight - 30;
-if (r.top < 60 || r.bottom > bottomLimit) window.scrollBy({ top: r.top - window.innerHeight * 0.3, behavior: 'smooth' });
+const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
+const under = S.layout && vh - pr.bottom > pr.top;
+const lo = under ? pr.bottom + 30 : 60, hi = under ? vh - 30 : S.layout ? pr.top - 30 : vh - panel.offsetHeight - 30;
+if (r.top < lo || r.bottom > hi) window.scrollBy({ top: r.top - (under ? lo + (vh - lo) * 0.3 : vh * 0.3), behavior: 'smooth' });
 }
 }
 function open() {
@@ -866,6 +900,91 @@ hidePaste();
 if (panel) panel.style.display = 'none';
 S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
 if (launch) launch.style.display = '';
+}
+const MIN_W = 340, MIN_H = 180, MIN_TH = 44; // the smallest panel; the sentence area keeps at least two lines
+const clamp = (v, lo, hi) =>Math.min(hi, Math.max(lo, v)); // `hi` wins: the window is the hard limit
+function viewport() {
+const d = document.documentElement, quirks = document.compatMode === 'BackCompat';
+return { w: quirks ? innerWidth : d.clientWidth, h: quirks ? innerHeight : d.clientHeight };
+}
+function applyLayout() {
+if (!panel) return;
+const L = S.layout;
+panel.classList.toggle('flr-sized', !!L);
+if (!L) { ['left', 'bottom', 'width'].forEach(p => { panel.style[p] = ''; }); panel.style.removeProperty('--flr-th'); return; }
+const vp = viewport(), w = Math.min(L.w, vp.w);
+panel.style.width = w + 'px';
+panel.style.left = clamp(L.x, 0, vp.w - w) + 'px';
+panel.style.setProperty('--flr-th', L.h + 'px');
+if (panel.style.display === 'none') return; // fitted when it opens: a hidden panel has no height
+const rest = restHeight(), h = Math.min(Math.max(L.h, MIN_H - rest), Math.max(MIN_TH, vp.h - rest));
+panel.style.setProperty('--flr-th', h + 'px');
+const b = clamp(vp.h - L.bottom, Math.min(h + rest, vp.h), vp.h); // its top would leave the window: shifted down
+panel.style.bottom = (vp.h - b) + 'px';
+}
+function startDrag(e, handle) {
+const r = panel.getBoundingClientRect();
+const base = { x: r.left, w: r.width, b: r.bottom, top: r.top, h: sentenceArea().getBoundingClientRect().height, chosen: S.layout };
+const sx = e.clientX, sy = e.clientY;
+let moved = false;
+const onMove = ev => {
+if (ev.pointerId !== e.pointerId) return;
+const dx = ev.clientX - sx, dy = ev.clientY - sy;
+if (!moved) {
+if (Math.abs(dx) + Math.abs(dy) < 3) return; // a click or a double-click isn't a drag
+moved = true;
+try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+}
+dragLayout(handle, base, dx, dy);
+};
+const onEnd = ev => {
+if (ev.pointerId !== e.pointerId) return;
+if (moved) store.set('layout', S.layout);
+document.removeEventListener('pointermove', onMove, true);
+['pointerup', 'pointercancel'].forEach(t => document.removeEventListener(t, onEnd, true));
+};
+document.addEventListener('pointermove', onMove, true);
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, onEnd, true));
+}
+function dragLayout(handle, base, dx, dy) {
+const vp = viewport(), has = side => handle !== 'top' && handle.includes(side);
+const right = base.x + base.w;
+let x = base.x, w = base.w;
+if (handle === 'top') x = clamp(base.x + dx, 0, vp.w - w);
+if (has('e')) w = clamp(base.w + dx, MIN_W, vp.w - base.x);
+if (has('w')) { w = clamp(base.w - dx, MIN_W, right); x = right - w; }
+S.layout = { x, bottom: vp.h - base.b, w, h: base.h };
+applyLayout(); // the width first: it decides how the buttons wrap, so how tall the rest of the panel is
+const rest = restHeight(), minH = Math.max(MIN_TH, MIN_H - rest);
+let b = base.b, h = base.h;
+if (handle === 'top') b = clamp(base.b + dy, Math.min(h + rest, vp.h), vp.h);
+if (has('s')) { h = clamp(base.h + dy, minH, vp.h - base.top - rest); b = base.top + h + rest; }
+if (has('n')) h = clamp(base.h - dy, minH, base.b - rest);
+const kept = handle === 'top' && base.chosen;
+S.layout = { x, bottom: vp.h - b, w: kept ? kept.w : w, h: kept ? kept.h : Math.max(0, h) };
+applyLayout();
+}
+const restHeight = () => panel.getBoundingClientRect().height - sentenceArea().getBoundingClientRect().height;
+function sentenceArea() { return dictating() && S.sentences.length ? els.check : els.text; }
+const handleAt = e => {
+if (e.button !== 0 || !e.target.closest) return null;
+const hd = e.target.closest('.flr-h');
+if (hd) return hd.dataset.h;
+return e.target.closest('.flr-top') && !e.target.closest('button') ? 'top' : null;
+};
+function initLayout() {
+panel.addEventListener('pointerdown', e => { const hd = handleAt(e); if (hd) startDrag(e, hd); });
+panel.addEventListener('mousedown', e => { if (handleAt(e)) e.preventDefault(); });
+panel.querySelector('.flr-top').addEventListener('dblclick', e => {
+if (e.target.closest('button')) return;
+S.layout = null; store.del('layout'); applyLayout();
+});
+window.addEventListener('resize', applyLayout);
+if (window.ResizeObserver) { // content that changes on its own (a translation arriving) may push the top out
+let frame = 0;
+new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(applyLayout); }).observe(panel);
+}
+applyLayout();
 }
 function ensureStyle() {
 if (document.getElementById('flr-style')) return;
