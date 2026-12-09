@@ -71,8 +71,7 @@
     url: null,
     rec: null, recChunks: [], recUrl: null, recording: false,
     showTr: store.get('showTr', false), trFor: -1,
-    showList: false,    // «Мої слова» is open
-    showSettings: false, // «Налаштування» is open (not saved: the panel always opens with it closed)
+    section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
     clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     // per current sentence, reset on every sentence change (resetSentence):
@@ -665,14 +664,17 @@
     if (confirm('Очистити список (' + n + ' слів)?')) { saveWords([]); update(); renderSaveBtn(); }
   }
   // «Мої слова» and «Налаштування» share the space under the buttons: opening one closes the other
-  function toggleList() { S.showList = !S.showList; if (S.showList) S.showSettings = false; update(); }
+  function toggleSection(name) { S.section = S.section === name ? null : name; update(); }
+  const toggleList = () => toggleSection('list');
+  const toggleSettings = () => toggleSection('settings'); // ⚙ / O: mode, voice, speed and pause
   function renderList() {
     if (!els.list) return;
     const list = loadWords();
     els.listBtn.textContent = `📒 Мої слова (${list.length})`;
-    els.listBtn.classList.toggle('flr-on', !!S.showList);
-    els.list.style.display = S.showList ? '' : 'none';
-    if (!S.showList) return;
+    const shown = S.section === 'list';
+    els.listBtn.classList.toggle('flr-on', shown);
+    els.list.style.display = shown ? '' : 'none';
+    if (!shown) return;
     els.listItems.innerHTML = list.length ? list.map((x, i) =>
       `<div class="flr-li"><div><b>${esc(x.w)}</b>${x.tr ? ' — ' + esc(x.tr) : ''}<div class="flr-li-c">${esc(x.ctx || '')}</div></div>` +
       `<button data-del="${i}" title="Прибрати">✕</button></div>`).reverse().join('')
@@ -791,7 +793,7 @@
     els = {
       count: panel.querySelector('.flr-count'), modeName: panel.querySelector('.flr-mode'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
       tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
-      set: panel.querySelector('.flr-set'), setBtn: panel.querySelector('[data-a=settings]'),
+      settings: panel.querySelector('.flr-set'), settingsBtn: panel.querySelector('[data-a=settings]'),
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
       slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=rec]'),
@@ -869,7 +871,7 @@
     else if (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ') toggleSettings();
     else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
     else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
-    else if (k === 'Escape' && S.showSettings) toggleSettings();
+    else if (k === 'Escape' && S.section === 'settings') toggleSettings();
     else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
@@ -889,9 +891,6 @@
     if (!S.auto) clearTimer();
     update();
   }
-
-  // ⚙ / O: the mode, voice, speed and pause controls; closed whenever the panel opens
-  function toggleSettings() { S.showSettings = !S.showSettings; if (S.showSettings) S.showList = false; update(); }
 
   // «Спершу повільно»: applies from the next playback
   function toggleSlow() { S.slowFirst = !S.slowFirst; store.set('slowFirst', S.slowFirst); update(); }
@@ -946,8 +945,8 @@
     els.rateV.textContent = S.rate.toFixed(2) + '×';
     els.pauseV.textContent = S.pause + '×';
     els.trBtn.classList.toggle('flr-on', S.showTr);
-    els.set.style.display = S.showSettings ? '' : 'none';
-    els.setBtn.classList.toggle('flr-on', S.showSettings);
+    els.settings.style.display = S.section === 'settings' ? '' : 'none';
+    els.settingsBtn.classList.toggle('flr-on', S.section === 'settings');
     renderList();
     updateSentenceTr();
     const blur = hidesText() && panel.style.display !== 'none';
@@ -971,7 +970,7 @@
       S.revealed = false;
       prepare();
     }
-    S.showSettings = false;
+    if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
     panel.style.display = '';
     if (launch) launch.style.display = 'none';
     if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
