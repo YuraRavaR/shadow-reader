@@ -2,6 +2,13 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.11.0 — 2026-12-09
+
+- Double-click a word in the panel, or select a phrase there, to translate it and save it to «Мої слова» with the sentence. This works for text read «З буфера», which isn't on the page, and for the original shown after a «Диктант» check.
+- New «Без голосу» toggle (🔇 / N): the arrows, ⏮ / ⏭ and a click on a sentence only move to it, without speaking, for reading with the translation. Space still plays the sentence.
+- Resize the panel by any edge or corner and move it by its top row. Each site remembers its size and place, and a double-click on the top row brings back the default.
+- The mode, voice, speed and pause moved into a ⚙ «Налаштування» section (O), so the panel is shorter. The top row now shows the current mode.
+
 ## 1.10.0 — 2026-12-01
 
 - New «📋 З буфера» button (C): copy text the app can't see on the page — for example a test case in a Jira app — and it is read sentence by sentence.

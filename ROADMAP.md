@@ -21,12 +21,14 @@ No version is planned yet. Everything below is not in priority order.
 ## Words
 
 - [ ] **Highlight saved words on other pages.** Words from *My words* are underlined when they appear again — review in a new context. Userscript only: the bookmarklet doesn't run on every page.
+- [x] **Words from the panel text.** Translate and save words in the sentence the panel shows, e.g. text read «З буфера» (done in v1.11).
 - [ ] **Save the whole sentence.** A button to add the current sentence or phrase to *My words*, not just a single word.
 
 ## Other
 
 - [x] **Any website, not only Fabulang** — articles, blogs, documentation (done in v1.4).
 - [x] **Text the page doesn't show the app.** Read copied text («З буфера» / C), e.g. a Jira app's test case inside another site's iframe (done in v1.10).
+- [x] **A panel that stays out of the way.** Settings in a ⚙ section, a panel you can resize and move, and «Без голосу» (🔇) for reading with the translation (done in v1.11).
 - [ ] **Mark stories as finished.** See which stories you've already worked through.
 - [ ] **Daily practice count.** How many sentences you practised each day.
 - [ ] **Target language setting** (maybe, if it goes public). Translate into a language other than Ukrainian; touches UI strings, translation calls and the AI prompt.

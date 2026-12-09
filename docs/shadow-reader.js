@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 if (window.__flr) {
 if (window.__flr.version === VERSION) { window.__flr.open(); return; }
 try { window.__flr.close(); } catch (e) {}
