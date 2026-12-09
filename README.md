@@ -71,6 +71,13 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   their own; a double-click on the top row brings back the default. Below about 600px of width the buttons show only
   their icons, with the same tooltips. The translation popup is never placed under the panel, wherever it is.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
+- **Jira issue pages** — on a Jira Cloud issue the panel reads the issue's own text: the summary, then the description
+  (with its headings and lists), then the comment bodies, in the order the page shows them. Field labels, the other
+  fields, comment authors and dates are left out, logged in or not. Highlighting, the arrows, «Без тексту», «Диктант»
+  and word translation work as on an article; a saved word gets the issue's summary as its source. A description or
+  comment open in Jira's editor is never read or touched (select its text and press the bookmarklet, or use
+  «З буфера»). Only the comments on the page when the panel opens are read; later ones come in after moving to another
+  issue and back.
 - **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування».
 
 No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).

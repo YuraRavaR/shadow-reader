@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>[ONE-42] Add a retry limit to the export job - Jira</title></head><body>
+<!--
+  A Jira Cloud issue view as a logged-in user with edit rights sees it. Structure and data-testids follow a public
+  Jira Cloud page (hibernate.atlassian.net); every editable field is wrapped in Atlaskit inline-edit's
+  <form role="presentation">, in read view as well. Comment bodies use the same Atlassian renderer as the description.
+  The second comment is open in the editor. Invented text, no real work data.
+-->
+<nav aria-label="Sidebar"><a href="/jira/your-work">Your work</a> <a href="/jira/projects">Spaces</a> <a href="/jira/filters">Filters</a></nav>
+<div data-testid="issue.views.issue-details.issue-layout.container-left">
+<div data-testid="issue.views.issue-details.issue-layout.left-most-column">
+  <div id="jira-issue-header" data-testid="issue-view-sticky-header-container.sticky-header">
+    <nav aria-label="Work item breadcrumbs"><ol><li><a href="/jira/projects">Spaces</a></li><li><a href="/browse/ONE">Project One</a></li><li><a href="/browse/ONE-42">ONE-42</a></li></ol></nav>
+  </div>
+
+  <div data-testid="issue-view-product-templates-default.ui.foundation-content.foundation-content-wrapper">
+    <form role="presentation"><div data-testid="issue-field-summary.ui.issue-field-summary-inline-edit--read-only-container">
+      <div data-testid="issue-field-single-line-text-inline-edit-heading.ui.single-line-text-heading.read-view">
+        <h1 data-testid="issue.views.issue-base.foundation.summary.heading">Add a retry limit to the export job</h1>
+      </div>
+    </div></form>
+  </div>
+
+  <div role="heading" aria-level="2" data-testid="issue.views.issue-base.common.description.label"><div><button type="button" data-testid="issue.views.common.collapsible-section.DESCRIPTION.toggle"><span>Collapse Description</span></button><span data-testid="issue.views.common.collapsible-section.DESCRIPTION.title">Description</span></div></div>
+  <div role="presentation" data-testid="issue.views.field.rich-text.description">
+    <form role="presentation"><div data-component-selector="jira-issue-field-inline-edit-readonly-view-container"><div role="presentation">
+      <div class="ak-renderer-wrapper is-comment"><div role="none"><div class="ak-renderer-document">
+        <p data-renderer-start-pos="1">The nightly export job retries forever when the storage service is down. It fills the queue and blocks other jobs.</p>
+        <h2 id="Context" data-renderer-start-pos="120">Context<span class="heading-anchor-wrapper"><button aria-label="Copy link to heading" type="button"><svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"></path></svg></button></span></h2>
+        <p data-renderer-start-pos="130">Customers download the <code data-renderer-mark="true">report.csv</code> file every morning.</p>
+        <h2 id="Scope" data-renderer-start-pos="180">Scope</h2>
+        <ul class="ak-ul"><li><p data-renderer-start-pos="190">Stop after three failed attempts.</p></li><li><p data-renderer-start-pos="230">Send an alert to the on-call channel.</p></li></ul>
+        <div><span data-testid="renderer-code-block"><code><span data-testid="renderer-code-block-line-1">export.retries = 3</span></code></span></div>
+        <h2 id="Open-questions" data-renderer-start-pos="280">Open questions</h2>
+        <ol class="ak-ol"><li><p data-renderer-start-pos="300">Should a manual run reset the counter?</p></li></ol>
+      </div></div></div>
+    </div></div></form>
+  </div>
+
+  <div data-testid="issue.views.issue-base.context.environment">
+    <h2>Environment</h2>
+    <div data-testid="issue.views.field.rich-text.environment"><form role="presentation"><div class="ak-renderer-document"><p data-renderer-start-pos="1">Staging cluster in the EU region, nightly build from the main branch.</p></div></form></div>
+  </div>
+  <div data-testid="issue.views.issue-base.context.use-case">
+    <h2>Use case</h2>
+    <div data-testid="issue.views.field.rich-text.customfield_10200"><form role="presentation"><div class="ak-renderer-document"><p data-renderer-start-pos="1">As an administrator I export the usage reports every night for the finance team.</p></div></form></div>
+  </div>
+
+  <div data-testid="issue-activity-feed.heading"><h2>Activity</h2></div>
+  <div data-testid="issue.activity.comments-list">
+    <div data-testid="issue-comment-base.ui.comment.ak-comment.10001">
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10001-header">
+        <div><h3><span>Dana Reviewer</span></h3></div>
+        <div><span role="button" aria-label="2 hours ago - Show date and time"><time datetime="2026-12-09T08:00:00Z">2 hours ago</time></span></div>
+      </div>
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10001-body"><form role="presentation"><div class="ak-renderer-document">
+        <p data-renderer-start-pos="1">I agree with the limit. Three retries should be enough for most outages.</p>
+      </div></form></div>
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10001-footer"><button type="button">Edit</button> <button type="button">Delete</button></div>
+    </div>
+    <div data-testid="issue-comment-base.ui.comment.ak-comment.10002">
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10002-header">
+        <div><h3><span>Sam Builder</span></h3></div>
+        <div><span role="button" aria-label="1 hour ago - Show date and time"><time datetime="2026-12-09T09:00:00Z">1 hour ago</time></span></div>
+      </div>
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10002-body"><form role="presentation"><div class="ak-editor-content-area">
+        <div id="editor" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Main content area"><p>Maybe we also need a backoff between the attempts.</p><p>I am still writing this one.</p></div>
+      </div><button type="submit">Save</button> <button type="button">Cancel</button></form></div>
+    </div>
+    <div data-testid="issue-comment-base.ui.comment.ak-comment.10003">
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10003-header">
+        <div><h3><span>Dana Reviewer</span></h3></div>
+        <div><span role="button" aria-label="30 minutes ago - Show date and time"><time datetime="2026-12-09T09:30:00Z">30 minutes ago</time></span></div>
+      </div>
+      <div data-testid="issue-comment-base.ui.comment.ak-comment.10003-body"><form role="presentation"><div class="ak-renderer-document">
+        <p data-renderer-start-pos="1">Let's start with a fixed delay. We can tune it later.</p>
+      </div></form></div>
+    </div>
+  </div>
+</div>
+<div data-testid="issue.views.issue-details.issue-layout.right-column">
+  <h2>Details</h2>
+  <div><h3>Assignee</h3><p>Sam Builder</p></div>
+  <div><h3>Labels</h3><p>export, reliability</p></div>
+  <div data-testid="issue-field-heading-styled-field-heading.customfield_11860"><h2>Issue status explanation</h2></div>
+  <div data-testid="issue.views.field.single-line-text.read-view.customfield_11860"><div class="ak-renderer-document"><p>Issues in this status are waiting for a decision from the product owner before any work starts.</p></div></div>
+</div>
+</div>
+</body></html>
