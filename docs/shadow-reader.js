@@ -114,13 +114,14 @@ const sem = best && best.closest('article,main,[role=main]');
 return sem || best || document.body;
 }
 const JIRA_DESC = '[data-testid="issue.views.field.rich-text.description"]';
-const JIRA_TEXT = JIRA_DESC + ',[data-testid="issue.views.issue-base.foundation.summary.heading"],' +
+const JIRA_ROOTS = JIRA_DESC + ',[data-testid="issue.views.issue-base.foundation.summary.heading"],' +
 '[data-testid^="issue-comment-base.ui.comment.ak-comment."][data-testid$="-body"]';
-const JIRA_EXCL = EXCL.replace(',form,', ',');
+const JIRA_EXCL = EXCL.split(',').filter(s => s !== 'form').join(',');
+const EDITOR = '[contenteditable]:not([contenteditable=false])';
 function jiraBlocks() {
 return Array.from(document.querySelectorAll(BLOCKS)).filter(b => {
-const root = b.closest(JIRA_TEXT);
-return root && !b.isContentEditable && !excluded(b, root, JIRA_EXCL) && readable(b);
+const root = b.closest(JIRA_ROOTS);
+return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b);
 });
 }
 function findBlocks() {
@@ -135,10 +136,10 @@ return Array.from(container.querySelectorAll(BLOCKS)).filter(b => {
 if (excluded(b, container)) return false;
 if (lo && !(lo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
 if (hi && !(hi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return false;
-return readable(b);
+return worthReading(b);
 });
 }
-function readable(b) {
+function worthReading(b) {
 if (!visible(b)) return false;
 const t = ownText(b).nodes.map(n => n.data).join('');
 if (!/[\p{L}]/u.test(t)) return false;

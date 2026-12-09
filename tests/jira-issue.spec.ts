@@ -55,22 +55,32 @@ test.describe('Jira issue page', () => {
     }
     await expect(page.locator('.flr-s.flr-cur')).toHaveCount(1);
 
-    await reader.setMode('Без тексту');
-    for (const i of [0, 1, 3, 6, 11]) expect(await reader.readable(i)).toBe(false);
-    await reader.setMode('Диктант');
+    for (const mode of ['Без тексту', 'Диктант']) {
+      await reader.setMode(mode);
+      for (const i of [0, 1, 3, 6, 11]) expect(await reader.readable(i), `${mode}: sentence ${i}`).toBe(false);
+    }
     await expect(reader.dictation).toBeVisible();
-    for (const i of [0, 1, 3, 6, 11]) expect(await reader.readable(i)).toBe(false);
   });
 
-  test('a word selected in the description is translated and saved with its sentence and the summary as source', async ({ reader, page }) => {
+  test('a phrase selected by dragging in the description is translated and saved with its sentence and the summary as source', async ({ reader, page }) => {
     await reader.open('jira');
     await reader.runBookmarklet();
-    await reader.dblclickWord('queue');
-    await expect(reader.popup).toContainText('[uk] queue');
+    const { from, to } = await page.evaluate(phrase => {
+      const n = [...document.querySelectorAll('.flr-s')].map(s => s.firstChild as Text).find(t => t.data.includes(phrase))!;
+      const i = n.data.indexOf(phrase), r = document.createRange();
+      r.setStart(n, i); r.setEnd(n, i + phrase.length);
+      const b = r.getBoundingClientRect();
+      return { from: { x: b.left + 1, y: b.top + b.height / 2 }, to: { x: b.right - 1, y: b.top + b.height / 2 } };
+    }, 'fills the queue');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    await page.mouse.up();
+    await expect(reader.popup).toContainText('[uk] fills the queue');
     await reader.popup.locator('.flr-save').click();
     await expect(reader.popup.locator('.flr-save')).toHaveText('✓ У списку');
     const words = await page.evaluate(() => JSON.parse(localStorage.getItem('flr-words')!));
-    expect(words).toMatchObject([{ w: 'queue', ctx: 'It fills the queue and blocks other jobs.', story: 'Add a retry limit to the export job' }]);
+    expect(words).toMatchObject([{ w: 'fills the queue', ctx: 'It fills the queue and blocks other jobs.', story: 'Add a retry limit to the export job' }]);
   });
 
   test('a page without Jira\'s description field reads as before: text inside forms is skipped', async ({ reader, page }) => {

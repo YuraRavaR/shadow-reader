@@ -141,15 +141,16 @@
   // A Jira Cloud issue page (it has Jira's description field): only the issue's own text is read, i.e. the summary, the
   // description and the comment bodies, in page order. Labels, other fields and comment headers are left out. For a user
   // who can edit, Jira wraps each editable field in an inline-edit <form role="presentation">, even in read view, so
-  // forms don't exclude anything here; an open editor (editable area) is never read or wrapped.
+  // forms don't exclude anything here. An open editor is never read or wrapped, its read-only parts included.
   const JIRA_DESC = '[data-testid="issue.views.field.rich-text.description"]';
-  const JIRA_TEXT = JIRA_DESC + ',[data-testid="issue.views.issue-base.foundation.summary.heading"],' +
+  const JIRA_ROOTS = JIRA_DESC + ',[data-testid="issue.views.issue-base.foundation.summary.heading"],' +
     '[data-testid^="issue-comment-base.ui.comment.ak-comment."][data-testid$="-body"]';
-  const JIRA_EXCL = EXCL.replace(',form,', ',');
+  const JIRA_EXCL = EXCL.split(',').filter(s => s !== 'form').join(',');
+  const EDITOR = '[contenteditable]:not([contenteditable=false])';
   function jiraBlocks() {
     return Array.from(document.querySelectorAll(BLOCKS)).filter(b => {
-      const root = b.closest(JIRA_TEXT);
-      return root && !b.isContentEditable && !excluded(b, root, JIRA_EXCL) && readable(b);
+      const root = b.closest(JIRA_ROOTS);
+      return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b);
     });
   }
   function findBlocks() {
@@ -164,11 +165,11 @@
       if (excluded(b, container)) return false;
       if (lo && !(lo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
       if (hi && !(hi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return false;
-      return readable(b);
+      return worthReading(b);
     });
   }
   // a block worth reading: shown, with letters of its own, not a list of links
-  function readable(b) {
+  function worthReading(b) {
     if (!visible(b)) return false;
     const t = ownText(b).nodes.map(n => n.data).join('');
     if (!/[\p{L}]/u.test(t)) return false;
