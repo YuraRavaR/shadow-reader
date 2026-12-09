@@ -244,6 +244,22 @@ export class Reader {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true })), [key, code]);
   }
 
+  /** Selects `phrase` in a sentence on the page by dragging the mouse across it (scrolled into view first). */
+  async dragOver(phrase: string) {
+    const { from, to } = await this.page.evaluate(phrase => {
+      const n = [...document.querySelectorAll('.flr-s')].map(s => s.firstChild as Text).find(t => t.data.includes(phrase));
+      if (!n) throw new Error(`phrase "${phrase}" not found in a sentence`);
+      n.parentElement!.scrollIntoView({ block: 'center' });
+      const i = n.data.indexOf(phrase), r = document.createRange();
+      r.setStart(n, i); r.setEnd(n, i + phrase.length);
+      const b = r.getBoundingClientRect();
+      return { from: { x: b.left + 1, y: b.top + b.height / 2 }, to: { x: b.right - 1, y: b.top + b.height / 2 } };
+    }, phrase);
+    await this.page.mouse.move(from.x, from.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(to.x, to.y, { steps: 5 });
+    await this.page.mouse.up();
+  }
   /** Double-clicks a word inside a sentence (like a user selecting it for translation). */
   async dblclickWord(word: string) {
     const box = await this.page.evaluate(w => {

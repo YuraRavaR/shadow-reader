@@ -8,13 +8,13 @@ const ISSUE = [
   'Context',
   'Customers download the report.csv file every morning.',
   'Scope',
-  'Stop after three failed attempts.',
+  'Stop after three failed attempts, as in ONE-7.',
   'Send an alert to the on-call channel.',
   'Open questions',
   'Should a manual run reset the counter?',
   'I agree with the limit.',
   'Three retries should be enough for most outages.',
-  "Let's start with a fixed delay.",
+  "Let's start with a fixed delay, @Sam Builder.",
   'We can tune it later.',
 ];
 
@@ -65,17 +65,7 @@ test.describe('Jira issue page', () => {
   test('a phrase selected by dragging in the description is translated and saved with its sentence and the summary as source', async ({ reader, page }) => {
     await reader.open('jira');
     await reader.runBookmarklet();
-    const { from, to } = await page.evaluate(phrase => {
-      const n = [...document.querySelectorAll('.flr-s')].map(s => s.firstChild as Text).find(t => t.data.includes(phrase))!;
-      const i = n.data.indexOf(phrase), r = document.createRange();
-      r.setStart(n, i); r.setEnd(n, i + phrase.length);
-      const b = r.getBoundingClientRect();
-      return { from: { x: b.left + 1, y: b.top + b.height / 2 }, to: { x: b.right - 1, y: b.top + b.height / 2 } };
-    }, 'fills the queue');
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(to.x, to.y, { steps: 5 });
-    await page.mouse.up();
+    await reader.dragOver('fills the queue');
     await expect(reader.popup).toContainText('[uk] fills the queue');
     await reader.popup.locator('.flr-save').click();
     await expect(reader.popup.locator('.flr-save')).toHaveText('✓ У списку');
