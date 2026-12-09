@@ -194,4 +194,45 @@ test.describe('Words from the panel text', () => {
     expect(a.y).toBeGreaterThanOrEqual(p.y + p.height);
     expect(a.y + a.height).toBeLessThanOrEqual(reader.page.viewportSize()!.height);
   });
+
+  test('a panel as tall as the window: the popup opens beside it, inside the window', async ({ reader, page }) => {
+    await reader.open('fabulang');
+    await reader.runBookmarklet();
+    await reader.dragPanel('top', 0, -2000);
+    await reader.dragPanel('s', 0, 2000);
+    await reader.dragPanel('e', -500, 0);
+    const p = await reader.panelBox(), vp = page.viewportSize()!;
+    expect(p.height).toBeGreaterThan(vp.height - 10);
+
+    await reader.dblclickPanelWord('whispered');
+    await expect(reader.popup.locator('.flr-pop-main')).toBeVisible();
+    const a = (await reader.popup.boundingBox())!;
+    const overlap = a.x < p.x + p.width && p.x < a.x + a.width && a.y < p.y + p.height && p.y < a.y + a.height;
+    expect(overlap, `popup ${JSON.stringify(a)} and panel ${JSON.stringify(p)} overlap`).toBe(false);
+    expect(a.y).toBeGreaterThanOrEqual(0);
+    expect(a.y + a.height).toBeLessThanOrEqual(vp.height);
+  });
+
+  test('a selection from the panel text onto the page opens no popup', async ({ reader, page }) => {
+    await reader.open('blog');
+    await reader.runBookmarklet();
+    await reader.dragPanel('top', 0, -2000); // the footer, the page's last text before the panel, is in view
+    const end = await page.locator('footer p').evaluate(el => { // inside «applies.»
+      const n = el.firstChild as Text, i = n.data.indexOf('applies') + 3;
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+      const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 };
+    });
+    const start = await reader.text.evaluate(el => {
+      const r = document.createRange(); r.setStart(el.firstChild!, 2); r.setEnd(el.firstChild!, 3);
+      const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 };
+    });
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await page.mouse.up();
+    const sel = await page.evaluate(() => getSelection()!.toString());
+    expect(sel).toMatch(/^lies\.\s+Wh/); // the end of the footer and the start of the panel's sentence
+    expect(sel.length).toBeLessThan(300);
+    await noPopup(reader);
+  });
 });

@@ -481,11 +481,9 @@ const w = pop.offsetWidth, ht = pop.offsetHeight, M = 8, vw = window.innerWidth,
 const pr = panel && panel.style.display !== 'none' ? panel.getBoundingClientRect() : null;
 const clear = (l, t) => !pr || l >= pr.right + M || l + w <= pr.left - M || t >= pr.bottom + M || t + ht <= pr.top - M;
 const centred = Math.max(M, Math.min(vw - w - M, rect.left + rect.width / 2 - w / 2));
-if (pr && rect.top >= pr.top && rect.bottom <= pr.bottom && rect.left >= pr.left && rect.right <= pr.right) {
-pop.style.left = centred + 'px';
-pop.style.top = (pr.top - ht - M >= M ? pr.top - ht - M : pr.bottom + M) + 'px';
-return;
-}
+const inPanel = pr && rect.top >= pr.top && rect.bottom <= pr.bottom && rect.left >= pr.left && rect.right <= pr.right;
+const outside = inPanel && [pr.top - ht - M, pr.bottom + M].find(t => t >= M && t + ht <= vh - M); // never 0
+if (outside) { pop.style.left = centred + 'px'; pop.style.top = outside + 'px'; return; }
 const lefts = [centred].concat(pr ? [pr.left - M - w, pr.right + M].filter(l => l >= M && l + w <= vw - M) : []);
 const tops = [rect.bottom + M, rect.top - ht - M].filter(t => t >= M && t + ht <= vh - M);
 const panelAbove = pr && pr.bottom <= rect.top;
@@ -494,7 +492,7 @@ found: for (const l of lefts) for (const t of tops) if (clear(l, t)) { left = l;
 pop.style.left = left + 'px';
 pop.style.top = top + 'px';
 }
-function panelText(n) {
+function translatableArea(n) {
 const el = n && (n.nodeType === 1 ? n : n.parentElement);
 if (!el || !panel || !S.sentences.length) return null;
 if (els.text.contains(el) && !dictating() && !textHidden()) return els.text;
@@ -504,13 +502,14 @@ return null;
 function onMouseUp(e) {
 if (!IS_FABULANG && !(panel && panel.style.display !== 'none')) return;
 if (e.target.closest && e.target.closest('#flr-pop,#flr-launch')) return;
-if (e.target.closest && e.target.closest('#flr-panel') && !panelText(e.target)) return;
+if (e.target.closest && e.target.closest('#flr-panel') && !translatableArea(e.target)) return;
 setTimeout(() => {
 const fs = fieldSelection(), sel = window.getSelection();
 const range = !fs && sel && sel.rangeCount ? sel.getRangeAt(0) : null;
-const node = range && range.commonAncestorContainer;
-const fromPanel = !!(node && panel && panel.contains(node));
-if (fromPanel && !panelText(node)) { hidePop(); return; }
+const ends = range ? [range.startContainer, range.endContainer] : [];
+const fromPanel = ends.some(n => panel && panel.contains(n));
+const area = fromPanel && translatableArea(ends[0]);
+if (fromPanel && !(area && area === translatableArea(ends[1]))) { hidePop(); return; }
 const raw = fs ? fs.text : sel ? sel.toString() : '';
 const text = raw.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 if (!text || text.length > 300 || !/\p{L}/u.test(text)) { hidePop(); return; }
