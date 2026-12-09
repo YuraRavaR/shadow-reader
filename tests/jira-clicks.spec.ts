@@ -6,22 +6,6 @@ const openEditors = (page: Page) => page.locator('[data-fixture-editor]');
 const DESCRIPTION = '[data-testid="issue.views.field.rich-text.description"]';
 const COMMENT = '[data-testid="issue-comment-base.ui.comment.ak-comment.10001-body"]';
 
-/** Selects `phrase` in a sentence on the page by dragging the mouse across it. */
-async function dragOver(page: Page, phrase: string) {
-  const { from, to } = await page.evaluate(phrase => {
-    const n = [...document.querySelectorAll('.flr-s')].map(s => s.firstChild as Text).find(t => t.data.includes(phrase))!;
-    n.parentElement!.scrollIntoView({ block: 'center' });
-    const i = n.data.indexOf(phrase), r = document.createRange();
-    r.setStart(n, i); r.setEnd(n, i + phrase.length);
-    const b = r.getBoundingClientRect();
-    return { from: { x: b.left + 1, y: b.top + b.height / 2 }, to: { x: b.right - 1, y: b.top + b.height / 2 } };
-  }, phrase);
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 5 });
-  await page.mouse.up();
-}
-
 test.describe('Jira issue page: clicks on the issue text', () => {
   test('a click on a sentence in the description or a comment goes to it and does not open Jira\'s editor', async ({ reader, page }) => {
     await reader.open('jira');
@@ -49,7 +33,7 @@ test.describe('Jira issue page: clicks on the issue text', () => {
   test('a phrase selected by dragging in a comment is translated; no editor opens', async ({ reader, page }) => {
     await reader.open('jira');
     await reader.runBookmarklet();
-    await dragOver(page, 'most outages');
+    await reader.dragOver('most outages');
     await expect(reader.popup).toContainText('[uk] most outages');
     await expect(openEditors(page)).toHaveCount(0);
   });
@@ -67,6 +51,30 @@ test.describe('Jira issue page: clicks on the issue text', () => {
     await reader.open('jira');
     await reader.runBookmarklet();
     await page.getByText('export.retries = 3').click();
+    await expect(page.locator(`${DESCRIPTION} [data-fixture-editor]`)).toHaveCount(1);
+  });
+
+  test('a click on a mention in a comment still reaches Jira (its profile card opens) with the panel open', async ({ reader, page }) => {
+    await reader.open('jira');
+    await reader.runBookmarklet();
+    await page.getByRole('button', { name: '@Sam Builder' }).click();
+    await expect(page.locator('[data-fixture-profile-card="sam"]')).toHaveCount(1);
+  });
+
+  test('after the app reads a selection instead of the issue, a click on the issue\'s text opens Jira\'s editor', async ({ reader, page }) => {
+    await reader.open('jira');
+    await reader.runBookmarklet();
+    await reader.panel.locator('.flr-x').click();
+    // Jira renders the summary again, and a phrase in a comment is selected: the next run reads only the selection
+    await page.evaluate(() => {
+      const h1 = document.querySelector('h1')!;
+      h1.textContent = h1.textContent;
+      const p = document.querySelector('[data-testid="issue-comment-base.ui.comment.ak-comment.10003-body"] p')!;
+      getSelection()!.selectAllChildren(p);
+    });
+    await reader.runBookmarklet();
+    expect(await reader.sentences()).toEqual(["Let's start with a fixed delay, @Sam Builder.", 'We can tune it later.']);
+    await page.locator(DESCRIPTION).getByText('The nightly export job').click();
     await expect(page.locator(`${DESCRIPTION} [data-fixture-editor]`)).toHaveCount(1);
   });
 

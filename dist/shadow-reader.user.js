@@ -952,10 +952,13 @@
     };
     document.addEventListener('click', onSentenceClick);
     // Jira opens a field's editor on a click on its read view (handled where React listens, below the document). A click
-    // on a sentence of the issue's text stops here, before reaching Jira, and is handled as on any page. Links, buttons,
-    // the rest of the page and every click while the panel is closed still reach Jira.
+    // on a sentence being read from the issue's text stops here, before reaching Jira; the listener above then never
+    // sees it, so it is handled here as on any page. Links, buttons, mentions, the rest of the page, sentences left from
+    // an earlier reading and every click while the panel is closed still reach Jira.
     document.addEventListener('click', e => {
-      if (!clickedSentence(e) || !e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR)) return;
+      const s = clickedSentence(e);
+      if (!s || !(S.sentences[+s.dataset.i] || { els: [] }).els.includes(s)) return;
+      if (!e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR + ',[role=button],[data-mention-id]')) return;
       e.stopPropagation();
       onSentenceClick(e);
     }, true);

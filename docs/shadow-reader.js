@@ -823,7 +823,9 @@ goTo(+s.dataset.i);
 };
 document.addEventListener('click', onSentenceClick);
 document.addEventListener('click', e => {
-if (!clickedSentence(e) || !e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR)) return;
+const s = clickedSentence(e);
+if (!s || !(S.sentences[+s.dataset.i] || { els: [] }).els.includes(s)) return;
+if (!e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR + ',[role=button],[data-mention-id]')) return;
 e.stopPropagation();
 onSentenceClick(e);
 }, true);
