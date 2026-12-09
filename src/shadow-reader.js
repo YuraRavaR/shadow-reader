@@ -114,8 +114,8 @@
     const t = el.textContent.trim().length || 1;
     return Array.from(el.querySelectorAll('a')).reduce((s, a) => s + a.textContent.trim().length, 0) / t;
   };
-  function excluded(el, container) {
-    const ex = el.closest(EXCL);
+  function excluded(el, container, excl = EXCL) {
+    const ex = el.closest(excl);
     if (!ex) return false;
     // <header>/<footer> inside the article itself (e.g. the post title) are fine
     return !(/^(HEADER|FOOTER)$/.test(ex.tagName) && container !== document.body && container.contains(ex) && ex !== container);
@@ -138,7 +138,23 @@
     const sem = best && best.closest('article,main,[role=main]');
     return sem || best || document.body;
   }
+  // A Jira Cloud issue page (it has Jira's description field): only the issue's own text is read, i.e. the summary, the
+  // description and the comment bodies, in page order. Labels, other fields and comment headers are left out. For a user
+  // who can edit, Jira wraps each editable field in an inline-edit <form role="presentation">, even in read view, so
+  // forms don't exclude anything here. An open editor is never read or wrapped, its read-only parts included.
+  const JIRA_DESC = '[data-testid="issue.views.field.rich-text.description"]';
+  const JIRA_ROOTS = JIRA_DESC + ',[data-testid="issue.views.issue-base.foundation.summary.heading"],' +
+    '[data-testid^="issue-comment-base.ui.comment.ak-comment."][data-testid$="-body"]';
+  const JIRA_EXCL = EXCL.split(',').filter(s => s !== 'form').join(',');
+  const EDITOR = '[contenteditable]:not([contenteditable=false])';
+  function jiraBlocks() {
+    return Array.from(document.querySelectorAll(BLOCKS)).filter(b => {
+      const root = b.closest(JIRA_ROOTS);
+      return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b);
+    });
+  }
   function findBlocks() {
+    if (document.querySelector(JIRA_DESC)) return jiraBlocks();
     const container = findContainer();
     let lo = null, hi = null;
     if (IS_FABULANG) { // story only: after the title, before the quiz
@@ -146,14 +162,19 @@
       hi = Array.from(document.querySelectorAll('h2,h3')).find(h => /quiz/i.test(h.textContent));
     }
     return Array.from(container.querySelectorAll(BLOCKS)).filter(b => {
-      if (excluded(b, container) || !visible(b)) return false;
+      if (excluded(b, container)) return false;
       if (lo && !(lo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
       if (hi && !(hi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return false;
-      const t = ownText(b).nodes.map(n => n.data).join('');
-      if (!/[\p{L}]/u.test(t)) return false;
-      if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
-      return true;
+      return worthReading(b);
     });
+  }
+  // a block worth reading: shown, with letters of its own, not a list of links
+  function worthReading(b) {
+    if (!visible(b)) return false;
+    const t = ownText(b).nodes.map(n => n.data).join('');
+    if (!/[\p{L}]/u.test(t)) return false;
+    if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
+    return true;
   }
   // text nodes that belong to this block (not to a nested block like a sub-list item)
   function ownText(block) {
