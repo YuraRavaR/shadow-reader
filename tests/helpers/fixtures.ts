@@ -163,8 +163,22 @@ export class Reader {
   get text() { return this.page.locator('#flr-panel .flr-text'); }
   /** The sentence translation (T) in the panel. */
   get translation() { return this.page.locator('#flr-panel .flr-tr'); }
-  /** The practice mode select: «Читання», «Без тексту», … */
+  /** The practice mode select: «Читання», «Без тексту», … (inside «Налаштування»). */
   get mode() { return this.page.locator('#flr-panel [data-a=mode]'); }
+  /** The «Налаштування» section (⚙ / O): mode, voice, speed and pause. */
+  get settings() { return this.page.locator('#flr-panel .flr-set'); }
+  /** The top row of the panel: counter, mode, version, state. */
+  get top() { return this.page.locator('#flr-panel .flr-top'); }
+  /** Opens «Налаштування» with ⚙ unless it is already open. */
+  async openSettings() {
+    if (!(await this.settings.isVisible())) await this.button('settings').click();
+    await expect(this.settings).toBeVisible();
+  }
+  /** Picks a practice mode in «Налаштування», as a user would (the section stays open). */
+  async setMode(label: string) {
+    await this.openSettings();
+    await this.mode.selectOption({ label });
+  }
   get keysHint() { return this.page.locator('#flr-panel .flr-keys'); }
   /** «Диктант»: the field to type what you heard. */
   get dictation() { return this.page.locator('#flr-panel .flr-in'); }

@@ -52,6 +52,8 @@
     url: null,
     rec: null, recChunks: [], recUrl: null, recording: false,
     showTr: store.get('showTr', false), trFor: -1,
+    showList: false,    // «Мої слова» is open
+    showSettings: false, // «Налаштування» is open (not saved: the panel always opens with it closed)
     clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     // per current sentence, reset on every sentence change (resetSentence):
@@ -643,7 +645,8 @@
     const n = loadWords().length; if (!n) return;
     if (confirm('Очистити список (' + n + ' слів)?')) { saveWords([]); update(); renderSaveBtn(); }
   }
-  function toggleList() { S.showList = !S.showList; update(); }
+  // «Мої слова» and «Налаштування» share the space under the buttons: opening one closes the other
+  function toggleList() { S.showList = !S.showList; if (S.showList) S.showSettings = false; update(); }
   function renderList() {
     if (!els.list) return;
     const list = loadWords();
@@ -707,7 +710,7 @@
   #flr-pop .flr-pop-f{margin-top:7px;border-top:1px solid #eaeef2;padding-top:6px}
   #flr-pop .flr-save{font-size:13.5px;color:#0b57d0;font-weight:600;padding:2px 0}
   #flr-pop .flr-save.flr-saved{color:#1a7f37}
-  #flr-panel .flr-list{margin-top:10px;border-top:1px solid #30363d;padding-top:8px}
+  #flr-panel .flr-list,#flr-panel .flr-set{margin-top:10px;border-top:1px solid #30363d;padding-top:8px}
   #flr-panel .flr-items{max-height:32vh;overflow:auto;margin-top:6px}
   #flr-panel .flr-li{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid #262a31}
   #flr-panel .flr-li button{background:none;border:0;color:#9aa4b2;padding:0 4px}
@@ -728,7 +731,7 @@
 
     panel = h('div', { id: 'flr-panel' });
     panel.innerHTML = `
-      <div class="flr-top"><span><span class="flr-count"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
+      <div class="flr-top"><span><span class="flr-count"></span><span class="flr-mode"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
         <button class="flr-x" title="Закрити (Esc двічі)">✕</button></div>
       <div class="flr-text"></div>
       <div class="flr-note" style="display:none"></div>
@@ -751,13 +754,14 @@
         <button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦 Переклад</button>
         <button data-a="list" title="Збережені слова (L)">📒 Мої слова</button>
         <button data-a="clip" title="Читати скопійований текст (C): для тексту, який програма не бачить на сторінці">📋 З буфера</button>
+        <button data-a="settings" title="Налаштування (O)">⚙</button>
       </div>
-      <div class="flr-row" style="margin-top:8px">
+      <div class="flr-set" style="display:none"><div class="flr-row">
         <label>Режим <select data-a="mode">${Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}</select></label>
         <label>Голос <select data-a="voice"></select></label>
         <label>Швидкість <input type="range" data-a="rate" min="0.5" max="1.3" step="0.05"><span class="flr-rate"></span></label>
         <label title="Скільки часу лишати на повторення в авто-режимі (× довжина речення)">Пауза <input type="range" data-a="pause" min="1" max="3" step="0.25"><span class="flr-pause"></span></label>
-      </div>
+      </div></div>
       <div class="flr-list" style="display:none">
         <div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
         <div class="flr-items"></div>
@@ -766,8 +770,9 @@
     document.body.appendChild(panel);
 
     els = {
-      count: panel.querySelector('.flr-count'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
+      count: panel.querySelector('.flr-count'), modeName: panel.querySelector('.flr-mode'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
       tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
+      set: panel.querySelector('.flr-set'), setBtn: panel.querySelector('[data-a=settings]'),
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
       slow: panel.querySelector('[data-a=slow]'), rec: panel.querySelector('[data-a=rec]'),
@@ -784,7 +789,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
       if (b.classList.contains('flr-x')) return close();
-      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
+      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
       b.blur();
     });
     els.input.addEventListener('keydown', e => {
@@ -842,8 +847,10 @@
     else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
     else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
     else if (k === 'c' || k === 'C' || k === 'с' || k === 'С') fromClipboard();
+    else if (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ') toggleSettings();
     else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
     else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
+    else if (k === 'Escape' && S.showSettings) toggleSettings();
     else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
@@ -864,6 +871,9 @@
     update();
   }
 
+  // ⚙ / O: the mode, voice, speed and pause controls; closed whenever the panel opens
+  function toggleSettings() { S.showSettings = !S.showSettings; if (S.showSettings) S.showList = false; update(); }
+
   // «Спершу повільно»: applies from the next playback
   function toggleSlow() { S.slowFirst = !S.slowFirst; store.set('slowFirst', S.slowFirst); update(); }
 
@@ -873,7 +883,7 @@
     return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
       hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !inDictation && 'A — авто-пауза',
       'S — спершу повільно', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
-      'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера'].filter(Boolean).join(' · ');
+      'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування'].filter(Boolean).join(' · ');
   }
 
   function renderVoices() {
@@ -891,6 +901,7 @@
     if (!panel) return;
     const n = S.sentences.length;
     els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : 'Текст не знайдено';
+    els.modeName.textContent = ` · «${MODES[S.mode].label}»`; // the mode select is hidden in «Налаштування»
     els.note.style.display = S.note ? '' : 'none';
     els.note.textContent = S.note;
     els.text.style.display = dictating() && n ? 'none' : '';
@@ -916,6 +927,8 @@
     els.rateV.textContent = S.rate.toFixed(2) + '×';
     els.pauseV.textContent = S.pause + '×';
     els.trBtn.classList.toggle('flr-on', S.showTr);
+    els.set.style.display = S.showSettings ? '' : 'none';
+    els.setBtn.classList.toggle('flr-on', S.showSettings);
     renderList();
     updateSentenceTr();
     const blur = hidesText() && panel.style.display !== 'none';
@@ -939,6 +952,7 @@
       S.revealed = false;
       prepare();
     }
+    S.showSettings = false;
     panel.style.display = '';
     if (launch) launch.style.display = 'none';
     if (dictating()) resetSentence(); // «Диктант» starts over with an empty field

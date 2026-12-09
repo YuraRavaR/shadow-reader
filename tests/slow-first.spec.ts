@@ -150,11 +150,11 @@ test.describe('«Спершу повільно»', () => {
 
   test('works in «Без тексту» and in «Диктант», where Tab replays slow, then normal, and S in the field is just a letter', async ({ reader, page }) => {
     await page.keyboard.press('s');
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await page.keyboard.press('Space');
     await expect.poll(() => passes(reader)).toEqual(slowThenNormal(FIRST));
 
-    await reader.mode.selectOption({ label: 'Диктант' }); // plays the sentence
+    await reader.setMode('Диктант'); // plays the sentence
     await expect.poll(async () => (await passes(reader)).slice(2)).toEqual(slowThenNormal(FIRST));
     await reader.dictation.press('Tab');
     await expect.poll(async () => (await passes(reader)).slice(4)).toEqual(slowThenNormal(FIRST));
@@ -169,7 +169,7 @@ test.describe('«Спершу повільно»', () => {
 
   test('the hint line shows S in every mode', async ({ reader }) => {
     for (const label of ['Читання', 'Без тексту', 'Диктант']) {
-      await reader.mode.selectOption({ label });
+      await reader.setMode(label);
       await expect(reader.keysHint).toContainText('S — спершу повільно');
     }
   });
