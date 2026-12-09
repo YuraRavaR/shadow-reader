@@ -13,8 +13,13 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 ## Features
 
 - **Sentence by sentence** — reads one sentence, stops, lets you repeat; `Space` replays, `←` `→` move, click any sentence to start from it.
-- **Practice modes** — the «Режим» select in the panel: «Читання» (read along, the default), «Без тексту»
-  (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed.
+- **Practice modes** — the «Режим» select in «Налаштування»: «Читання» (read along, the default), «Без тексту»
+  (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed,
+  and the panel's top row always shows the current mode next to the sentence counter, e.g. `Речення 3 / 12 · «Диктант»`.
+- **Settings** (⚙ «Налаштування» / `O`) — the mode, voice, speed and pause controls live in a section inside the panel,
+  opened and closed with ⚙ (the last button of the main row, green while open) or `O`. The panel starts with it closed,
+  so it stays short on busy pages. The section stays open while you change values; a new voice or speed replays the
+  sentence. It and «Мої слова» take turns: opening one closes the other. `Esc` closes it first, before it stops playback.
 - **«Без тексту»** — the sentence is hidden in the panel («🙈 Текст приховано») and the article on the page is blurred while
   the panel is open; the current sentence keeps its outline and clicking a blurred sentence still jumps to it. Listen, repeat
   by ear, then press 👁 / `V` to reveal the current sentence (and its translation, if `T` is on) and check yourself.
@@ -48,7 +53,7 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
-- **Voices** — uses the browser's speech engine; pick any installed voice and speed.
+- **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування».
 
 No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).
 
@@ -82,7 +87,8 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `T` | translation of the current sentence |
 | `L` | my words list |
 | `C` | read the copied text («З буфера») |
-| `Esc` / `Esc Esc` | stop / close the panel; in the «Диктант» field `Esc` leaves the field |
+| `O` | settings («Налаштування»): mode, voice, speed, pause |
+| `Esc` / `Esc Esc` | stop / close the panel; closes the translation popup or «Налаштування» first; in the «Диктант» field `Esc` leaves the field |
 
 ## Roadmap
 

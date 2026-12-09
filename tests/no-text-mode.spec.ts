@@ -7,16 +7,18 @@ test.describe('Practice mode «Без тексту»', () => {
   });
 
   test('the mode select defaults to «Читання» and remembers the choice after a reload', async ({ reader }) => {
+    await reader.openSettings();
     await expect(reader.mode.locator('option:checked')).toHaveText('Читання');
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
 
     await reader.open('fabulang');
     await reader.runBookmarklet();
+    await reader.openSettings();
     await expect(reader.mode.locator('option:checked')).toHaveText('Без тексту');
   });
 
   test('the sentence is hidden in the panel and the article is blurred; the current sentence stays outlined', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await expect(reader.text).toHaveText('🙈 Текст приховано');
     for (const i of [0, 1, 4]) expect(await reader.readable(i)).toBe(false);
     await expect(reader.sentence(0)).toHaveClass(/flr-cur/);
@@ -28,9 +30,9 @@ test.describe('Practice mode «Без тексту»', () => {
 
   test('the shortcut hint line shows V only in this mode', async ({ reader }) => {
     await expect(reader.keysHint).not.toContainText('V —');
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await expect(reader.keysHint).toContainText('V — показати текст');
-    await reader.mode.selectOption({ label: 'Читання' });
+    await reader.setMode('Читання');
     await expect(reader.keysHint).not.toContainText('V —');
   });
 
@@ -39,21 +41,21 @@ test.describe('Practice mode «Без тексту»', () => {
     await page.keyboard.press('Space');
     await expect.poll(() => reader.spoken()).toHaveLength(1);
     await expect(reader.button('play')).toHaveText('■ Стоп');
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await expect(reader.button('play')).toHaveText('▶ Слухати');
     await page.waitForTimeout(1500); // longer than auto-pause's shortest wait
     expect(await reader.spoken()).toHaveLength(1);
   });
 
   test('switching back to «Читання» shows the text again', async ({ reader }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
-    await reader.mode.selectOption({ label: 'Читання' });
+    await reader.setMode('Без тексту');
+    await reader.setMode('Читання');
     await expect(reader.text).toHaveText('"I\'d love to work there," Alan whispered.');
     expect(await reader.readable(1)).toBe(true);
   });
 
   test('V reveals the current sentence in the panel and on the page; the translation appears only then', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await page.keyboard.press('t');
     await expect(reader.button('tr')).toHaveClass(/flr-on/);
     await expect(reader.translation).toBeHidden();
@@ -66,7 +68,7 @@ test.describe('Practice mode «Без тексту»', () => {
   });
 
   test('👁 reveals the sentence too; V works on the Ukrainian layout', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await reader.button('reveal').click();
     await expect(reader.text).toHaveText('"I\'d love to work there," Alan whispered.');
 
@@ -77,7 +79,7 @@ test.describe('Practice mode «Без тексту»', () => {
   });
 
   test('moving to another sentence hides the text again, also when going back to a revealed one', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await page.keyboard.press('v');
     await page.keyboard.press('ArrowRight');
     await expect(reader.counter).toHaveText('Речення 2 / 8');
@@ -91,7 +93,7 @@ test.describe('Practice mode «Без тексту»', () => {
   });
 
   test('a click on a blurred sentence plays it, still hidden', async ({ reader }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await reader.sentence(3).click();
     await expect.poll(async () => (await reader.spoken()).at(-1)).toBe('Alan rang the bell outside the tall office building.');
     await expect(reader.sentence(3)).toHaveClass(/flr-cur/);
@@ -100,7 +102,7 @@ test.describe('Practice mode «Без тексту»', () => {
   });
 
   test('auto-pause moves on without revealing the text', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await page.keyboard.press('a');
     await page.keyboard.press('Space');
     await expect.poll(async () => (await reader.spoken()).length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
@@ -115,7 +117,7 @@ test.describe('«Без тексту» in the userscript', () => {
     await reader.open('fabulang');
     await reader.runUserscript();
     await page.locator('#flr-launch').click();
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     expect(await reader.readable(2)).toBe(false);
 
     await reader.panel.locator('.flr-x').click();

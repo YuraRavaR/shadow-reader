@@ -9,7 +9,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('choosing the mode plays the sentence, focuses the field and blurs the page', async ({ reader }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await expect.poll(() => reader.spoken()).toEqual([FIRST]);
     await expect(reader.dictation).toBeFocused();
     await expect(reader.dictation).toHaveValue('');
@@ -19,7 +19,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('Enter checks: case, punctuation and a curly apostrophe are not mistakes; the original is shown and revealed', async ({ reader }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.fill('i’d LOVE to work there alan, whispered');
     await reader.dictation.press('Enter');
     expect(await reader.result()).toEqual(['ok:I\'d', 'ok:love', 'ok:to', 'ok:work', 'ok:there', 'ok:Alan', 'ok:whispered']);
@@ -29,7 +29,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('the result shows missing, extra and misspelled words; a removed word next to an added one is one misspelling', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.fill('I love to wrk very there whispered');
     await reader.dictation.press('Enter');
     expect(await reader.result()).toEqual([
@@ -44,7 +44,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('a misspelling pairs with the most similar removed word; dashes and hyphens separate words', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.press('Escape');
     for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight');
     await expect(reader.counter).toHaveText('Речення 4 / 8');
@@ -57,14 +57,14 @@ test.describe('Practice mode «Диктант»', () => {
 
   test('the sentence translation (T) stays hidden until the check', async ({ reader, page }) => {
     await page.keyboard.press('t');
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await expect(reader.translation).toBeHidden();
     await reader.dictation.press('Enter');
     await expect(reader.translation).toHaveText(`[uk] ${FIRST}`);
   });
 
   test('a second Enter plays the next sentence with an empty field; going back starts empty too', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.fill('love to work');
     await reader.dictation.press('Enter');
     await reader.dictation.press('Enter');
@@ -84,7 +84,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('Tab replays without leaving the field; Space and arrows type instead of firing; Esc leaves the field', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await expect.poll(() => reader.spoken()).toHaveLength(1);
     await expect(reader.state).not.toHaveText('🔊 слухай');
 
@@ -112,7 +112,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('on the last sentence a second Enter keeps the result', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.press('Escape');
     await reader.sentence(7).click();
     await expect(reader.counter).toHaveText('Речення 8 / 8');
@@ -125,7 +125,7 @@ test.describe('Practice mode «Диктант»', () => {
   });
 
   test('V gives up: checks what was typed and shows the original; 👁 does the same with an empty field', async ({ reader, page }) => {
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.fill('love work');
     await reader.dictation.press('Escape');
     await page.keyboard.press('v');
@@ -148,7 +148,7 @@ test.describe('Practice mode «Диктант»', () => {
     await page.keyboard.press('a');
     await expect(reader.button('auto')).toHaveClass(/flr-on/);
 
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await expect(reader.button('auto')).toBeDisabled();
     await expect(reader.button('auto')).not.toHaveClass(/flr-on/);
     await expect.poll(() => reader.spoken()).toHaveLength(1);
@@ -158,7 +158,7 @@ test.describe('Practice mode «Диктант»', () => {
     expect(await reader.spoken()).toHaveLength(1);
     await expect(reader.counter).toHaveText('Речення 1 / 8');
 
-    await reader.mode.selectOption({ label: 'Читання' });
+    await reader.setMode('Читання');
     await expect(reader.button('auto')).toHaveClass(/flr-on/);
     await page.keyboard.press('Space');
     await expect.poll(async () => (await reader.spoken()).length, { timeout: 5000 }).toBeGreaterThanOrEqual(3);
@@ -168,10 +168,10 @@ test.describe('Practice mode «Диктант»', () => {
   test('the hint line shows the dictation keys only in this mode', async ({ reader }) => {
     const keys = 'Enter перевірити · Tab повторити · Esc вийти з поля';
     await expect(reader.keysHint).not.toContainText(keys);
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await expect(reader.keysHint).toContainText(keys);
     await expect(reader.keysHint).not.toContainText('A — авто-пауза');
-    await reader.mode.selectOption({ label: 'Без тексту' });
+    await reader.setMode('Без тексту');
     await expect(reader.keysHint).not.toContainText(keys);
   });
 });
@@ -180,7 +180,7 @@ test.describe('«Диктант» on a page with a number', () => {
   test('a number written as a word is a misspelling', async ({ reader, page }) => {
     await reader.open('blog');
     await reader.runBookmarklet();
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.press('Escape');
     await page.keyboard.press('ArrowRight');
     await expect.poll(async () => (await reader.spoken()).at(-1)).toBe('By John, 5 min read');
@@ -195,9 +195,10 @@ test.describe('«Диктант» in the userscript', () => {
     await reader.open('fabulang');
     await reader.runUserscript();
     await page.locator('#flr-launch').click();
-    await reader.mode.selectOption({ label: 'Диктант' });
+    await reader.setMode('Диктант');
     await reader.dictation.fill('I love');
     await reader.dictation.press('Escape');
+    await page.keyboard.press('Escape'); // closes «Налаштування», still open from choosing the mode
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(reader.panel).toBeHidden();
