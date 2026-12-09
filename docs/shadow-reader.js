@@ -805,17 +805,28 @@ els.rate.addEventListener('change', () => { playCur(); els.rate.blur(); });
 els.pause.addEventListener('input', () => { S.pause = +els.pause.value; store.set('pause', S.pause); update(); });
 els.pause.addEventListener('change', () => els.pause.blur());
 let clickTimer = null;
-document.addEventListener('click', e => {
+const clickedSentence = e => {
 const s = e.target.closest && e.target.closest('.flr-s');
-if (!s || S.clip || !panel || panel.style.display === 'none') return; // clipboard text isn't on the page
-if (e.target.closest('a,button,input,label,summary')) return; // keep links and controls working
+if (!s || S.clip || !panel || panel.style.display === 'none') return null; // clipboard text isn't on the page
+if (e.target.closest('a,button,input,label,summary')) return null; // keep links and controls working
+return s;
+};
+const onSentenceClick = e => {
+const s = clickedSentence(e);
+if (!s) return;
 clearTimeout(clickTimer);
 if (e.detail > 1) return;
 clickTimer = setTimeout(() => {
 if (String(window.getSelection && window.getSelection()).trim()) return; // user is selecting a word
 goTo(+s.dataset.i);
 }, 280);
-});
+};
+document.addEventListener('click', onSentenceClick);
+document.addEventListener('click', e => {
+if (!clickedSentence(e) || !e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR)) return;
+e.stopPropagation();
+onSentenceClick(e);
+}, true);
 document.addEventListener('keydown', onKey, true);
 initLayout();
 if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices); }

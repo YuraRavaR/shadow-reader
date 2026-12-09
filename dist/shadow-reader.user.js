@@ -933,17 +933,32 @@
 
     // single click on a sentence = go to it (goTo); double click = select word for translation (so wait to tell them apart)
     let clickTimer = null;
-    document.addEventListener('click', e => {
+    // the sentence a click on the page goes to, or null
+    const clickedSentence = e => {
       const s = e.target.closest && e.target.closest('.flr-s');
-      if (!s || S.clip || !panel || panel.style.display === 'none') return; // clipboard text isn't on the page
-      if (e.target.closest('a,button,input,label,summary')) return; // keep links and controls working
+      if (!s || S.clip || !panel || panel.style.display === 'none') return null; // clipboard text isn't on the page
+      if (e.target.closest('a,button,input,label,summary')) return null; // keep links and controls working
+      return s;
+    };
+    const onSentenceClick = e => {
+      const s = clickedSentence(e);
+      if (!s) return;
       clearTimeout(clickTimer);
       if (e.detail > 1) return;
       clickTimer = setTimeout(() => {
         if (String(window.getSelection && window.getSelection()).trim()) return; // user is selecting a word
         goTo(+s.dataset.i);
       }, 280);
-    });
+    };
+    document.addEventListener('click', onSentenceClick);
+    // Jira opens a field's editor on a click on its read view (handled where React listens, below the document). A click
+    // on a sentence of the issue's text stops here, before reaching Jira, and is handled as on any page. Links, buttons,
+    // the rest of the page and every click while the panel is closed still reach Jira.
+    document.addEventListener('click', e => {
+      if (!clickedSentence(e) || !e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR)) return;
+      e.stopPropagation();
+      onSentenceClick(e);
+    }, true);
 
     document.addEventListener('keydown', onKey, true);
     initLayout();

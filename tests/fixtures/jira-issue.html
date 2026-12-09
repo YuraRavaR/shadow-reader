@@ -4,7 +4,9 @@
   Jira Cloud page (hibernate.atlassian.net); every editable field is wrapped in Atlaskit inline-edit's
   <form role="presentation">, in read view as well. Comment bodies use the same Atlassian renderer as the description.
   The second comment is open in the editor. Invented text, no real work data.
+  The script at the end stands in for the inline edit: like React, it listens at the app's root (#jira-frontend).
 -->
+<div id="jira-frontend">
 <nav aria-label="Sidebar"><a href="/jira/your-work">Your work</a> <a href="/jira/projects">Spaces</a> <a href="/jira/filters">Filters</a></nav>
 <div data-testid="issue.views.issue-details.issue-layout.container-left">
 <div data-testid="issue.views.issue-details.issue-layout.left-most-column">
@@ -28,7 +30,7 @@
         <h2 id="Context" data-renderer-start-pos="120">Context<span class="heading-anchor-wrapper"><button aria-label="Copy link to heading" type="button"><svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"></path></svg></button></span></h2>
         <p data-renderer-start-pos="130">Customers download the <code data-renderer-mark="true">report.csv</code> file every morning.</p>
         <h2 id="Scope" data-renderer-start-pos="180">Scope</h2>
-        <ul class="ak-ul"><li><p data-renderer-start-pos="190">Stop after three failed attempts.</p></li><li><p data-renderer-start-pos="230">Send an alert to the on-call channel.</p></li></ul>
+        <ul class="ak-ul"><li><p data-renderer-start-pos="190">Stop after three failed attempts, as in <a href="/browse/ONE-7" data-testid="issue.views.field.rich-text.inline-card">ONE-7</a>.</p></li><li><p data-renderer-start-pos="230">Send an alert to the on-call channel.</p></li></ul>
         <div><span data-testid="renderer-code-block"><code><span data-testid="renderer-code-block-line-1">export.retries = 3</span></code></span></div>
         <h2 id="Open-questions" data-renderer-start-pos="280">Open questions</h2>
         <ol class="ak-ol"><li><p data-renderer-start-pos="300">Should a manual run reset the counter?</p></li></ol>
@@ -85,4 +87,28 @@
   <div data-testid="issue.views.field.single-line-text.read-view.customfield_11860"><div class="ak-renderer-document"><p>Issues in this status are waiting for a decision from the product owner before any work starts.</p></div></div>
 </div>
 </div>
+</div>
+<script>
+// Atlaskit inline edit, as Jira uses it: a click on a field's read view that isn't on a link, pressed and released
+// without moving the mouse, switches the field to an editor.
+(function () {
+  const READ_VIEWS = '[data-testid="issue-field-single-line-text-inline-edit-heading.ui.single-line-text-heading.read-view"],' +
+    '[data-component-selector="jira-issue-field-inline-edit-readonly-view-container"],' +
+    '[data-testid^="issue-comment-base.ui.comment.ak-comment."][data-testid$="-body"] > form';
+  const root = document.getElementById('jira-frontend');
+  let x = 0, y = 0;
+  root.addEventListener('mousedown', e => { x = e.clientX; y = e.clientY; });
+  root.addEventListener('click', e => {
+    const view = e.target.closest(READ_VIEWS);
+    if (!view || view.querySelector('[contenteditable]') || e.target.closest('a')) return;
+    if (Math.abs(e.clientX - x) > 2 || Math.abs(e.clientY - y) > 2) return;
+    const editor = document.createElement('div');
+    editor.className = 'ProseMirror';
+    editor.contentEditable = 'true';
+    editor.dataset.fixtureEditor = '';
+    editor.textContent = view.textContent.trim();
+    view.replaceChildren(editor);
+  });
+})();
+</script>
 </body></html>

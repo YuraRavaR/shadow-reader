@@ -74,7 +74,9 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 - **Jira issue pages** — on a Jira Cloud issue the panel reads the issue's own text: the summary, then the description
   (with its headings and lists), then the comment bodies, in the order the page shows them. Field labels, the other
   fields, comment authors and dates are left out, logged in or not. Highlighting, the arrows, «Без тексту», «Диктант»
-  and word translation work as on an article; a saved word gets the issue's summary as its source. A description or
+  and word translation work as on an article; a saved word gets the issue's summary as its source. While the panel is
+  open, a click on a sentence goes to it and a double-click translates a word without opening Jira's editor; links
+  still work, and once the panel is closed a click opens the editor as usual. A description or
   comment open in Jira's editor is never read or touched (select its text and press the bookmarklet, or use
   «З буфера»). Only the comments on the page when the panel opens are read; later ones come in after moving to another
   issue and back.

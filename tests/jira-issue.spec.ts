@@ -8,7 +8,7 @@ const ISSUE = [
   'Context',
   'Customers download the report.csv file every morning.',
   'Scope',
-  'Stop after three failed attempts.',
+  'Stop after three failed attempts, as in ONE-7.',
   'Send an alert to the on-call channel.',
   'Open questions',
   'Should a manual run reset the counter?',
