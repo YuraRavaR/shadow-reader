@@ -52,6 +52,13 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
+- **Resize and move the panel** — drag any edge or corner to resize it (the cursor changes near them; at least
+  340×180px) and drag its top row to move it. A taller panel shows more of a long sentence; «Налаштування», «Мої слова»
+  and the «Диктант» field add their height on top, growing the panel upwards from its bottom edge. The panel always
+  stays inside the window: a smaller window shrinks or moves it into view for the time being, and the chosen layout
+  comes back when the window is large again. The size and place are remembered per site, so Jira and a blog each keep
+  their own; a double-click on the top row brings back the default. Below about 600px of width the buttons show only
+  their icons, with the same tooltips. The translation popup is never placed under the panel, wherever it is.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
 - **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування».
 
