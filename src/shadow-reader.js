@@ -300,11 +300,8 @@
     if (!S.sentences.length) return;
     if (!silent()) return speak(i);
     select(i);
-    S.utter = null;
-    S.speaking = false;
-    if (synth) synth.cancel();
     S.follow = true; // nothing is spoken, so update() scrolls to the sentence once
-    update();
+    stop(); // a sentence still being spoken is cut off
   }
 
   function speak(i) {
@@ -873,7 +870,7 @@
     els.pause.addEventListener('input', () => { S.pause = +els.pause.value; store.set('pause', S.pause); update(); });
     els.pause.addEventListener('change', () => els.pause.blur());
 
-    // single click on a sentence = play it; double click = select word for translation (so wait to tell them apart)
+    // single click on a sentence = go to it (goTo); double click = select word for translation (so wait to tell them apart)
     let clickTimer = null;
     document.addEventListener('click', e => {
       const s = e.target.closest && e.target.closest('.flr-s');
@@ -952,7 +949,7 @@
     const inDictation = dictating();
     return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
       hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
-      'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
+      'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
       'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування'].filter(Boolean).join(' · ');
   }
 
@@ -1010,8 +1007,8 @@
       el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
     }));
     const el = n && S.sentences[S.cur].els[0];
-    const follow = S.follow; S.follow = false;
-    if (el && (S.speaking || S.waiting || follow)) {
+    const scrollOnce = S.follow; S.follow = false;
+    if (el && (S.speaking || S.waiting || scrollOnce)) {
       // keep it in the part of the window the panel leaves free: above the panel, or under it when it was moved up
       const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
       const under = S.layout && vh - pr.bottom > pr.top;

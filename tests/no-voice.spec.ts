@@ -222,11 +222,14 @@ test.describe('«Без голосу»', () => {
     await expect.poll(() => page.evaluate(() => (window as any).__played)).toBe(2);
   });
 
-  test('the hint line mentions N outside «Диктант»', async ({ reader }) => {
+  test('the hint line mentions N outside «Диктант», and a click moves rather than plays while 🔇 is on', async ({ reader, page }) => {
     for (const label of ['Читання', 'Без тексту']) {
       await reader.setMode(label);
       await expect(reader.keysHint).toContainText('N — без голосу');
     }
+    await expect(reader.keysHint).toContainText('клік по реченню — почати з нього');
+    await page.keyboard.press('n');
+    await expect(reader.keysHint).toContainText('клік по реченню — перейти до нього');
   });
 
   test.describe('with text from the clipboard', () => {

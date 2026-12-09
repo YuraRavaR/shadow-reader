@@ -255,11 +255,8 @@ function goTo(i) {
 if (!S.sentences.length) return;
 if (!silent()) return speak(i);
 select(i);
-S.utter = null;
-S.speaking = false;
-if (synth) synth.cancel();
 S.follow = true; // nothing is spoken, so update() scrolls to the sentence once
-update();
+stop(); // a sentence still being spoken is cut off
 }
 function speak(i) {
 if (!S.sentences.length) return;
@@ -841,7 +838,7 @@ function keysHint() {
 const inDictation = dictating();
 return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
 hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
-'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', 'клік по реченню — почати з нього',
+'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
 'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування'].filter(Boolean).join(' · ');
 }
 function renderVoices() {
@@ -897,8 +894,8 @@ el.classList.toggle('flr-cur', i === S.cur);
 el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
 }));
 const el = n && S.sentences[S.cur].els[0];
-const follow = S.follow; S.follow = false;
-if (el && (S.speaking || S.waiting || follow)) {
+const scrollOnce = S.follow; S.follow = false;
+if (el && (S.speaking || S.waiting || scrollOnce)) {
 const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
 const under = S.layout && vh - pr.bottom > pr.top;
 const lo = under ? pr.bottom + 30 : 60, hi = under ? vh - 30 : S.layout ? pr.top - 30 : vh - panel.offsetHeight - 30;
