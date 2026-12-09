@@ -917,7 +917,7 @@ panel.style.width = w + 'px';
 panel.style.left = clamp(L.x, 0, vp.w - w) + 'px';
 panel.style.setProperty('--flr-th', L.h + 'px');
 if (panel.style.display === 'none') return; // fitted when it opens: a hidden panel has no height
-const rest = restHeight(), h = Math.min(L.h, Math.max(MIN_TH, vp.h - rest)); // taller than the window: less text
+const rest = restHeight(), h = Math.min(Math.max(L.h, MIN_H - rest), Math.max(MIN_TH, vp.h - rest));
 panel.style.setProperty('--flr-th', h + 'px');
 const b = clamp(vp.h - L.bottom, Math.min(h + rest, vp.h), vp.h); // its top would leave the window: shifted down
 panel.style.bottom = (vp.h - b) + 'px';
