@@ -38,11 +38,13 @@ export const URLS = {
   jira: 'https://jira.example.com/browse/ONE-42',
   /** A news story with a numbered heading, a title (Sen.), initials and a dialogue tag. */
   news: 'https://news.example.com/politics/race',
+  /** A Wikipedia article: footnote markers as superscript reference links, `[1]` after a period or a word. */
+  wikipedia: 'https://en.wikipedia.org/wiki/Language',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 

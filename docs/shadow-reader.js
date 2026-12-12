@@ -56,8 +56,13 @@ const textHidden = () => hidesText() && !S.revealed;
 const dictating = () => !!MODES[S.mode].dictation;
 const silent = () => S.mute && !dictating(); // «Диктант» can't work without sound: there every sentence is spoken
 const autoOff = () => dictating() || silent();
+const NOTE = '\\[(?:note )?[1-9]\\d{0,2}\\]';
+const NOTE_MARKER = new RegExp('(?<=\\S)' + NOTE, 'g'); // every marker in a text
+const NOTE_MARKERS_START = new RegExp('^(?:' + NOTE + ')+'); // the markers a text starts with
+const sentenceText = t => t.replace(NOTE_MARKER, '').replace(/\s+/g, ' ').trim();
 function sentenceRanges(raw) {
-const text = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
+const flat = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
+const text = flat.replace(NOTE_MARKER, m => ' '.repeat(m.length));
 let segs = [];
 if (window.Intl && Intl.Segmenter) {
 for (const s of new Intl.Segmenter(LANG, { granularity: 'sentence' }).segment(text)) segs.push({ s: s.index, e: s.index + s.segment.length });
@@ -77,6 +82,7 @@ const last = out[out.length - 1];
 if (last && continues(text.slice(last.s, last.e), text.slice(r.s, r.e), out.length === 1)) last.e = r.e;
 else out.push(r);
 }
+out.forEach(r => { const m = NOTE_MARKERS_START.exec(flat.slice(r.e)); if (m) r.e += m[0].length; }); // "sign.[1]"
 return out;
 }
 const TITLE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|Sen|Rep|Gov|Gen|Col|Lt|Sgt|Capt|Cmdr|Adm|Maj|Rev|Hon|Pres|St|Mt|Jr|Sr|vs|v)\.$/u;
@@ -90,7 +96,7 @@ if (atStart && /^\d{1,3}\.$/.test(prev)) return true; // the number of a heading
 return /(?:[!?…]|\.\.\.)["'”’»]$/.test(prev) && /\.$/.test(piece) && piece.split(/\s+/).length <= 4;
 }
 function splitSentences(text) {
-return sentenceRanges(text).map(r => text.slice(r.s, r.e).replace(/\s+/g, ' '));
+return sentenceRanges(text).map(r => sentenceText(text.slice(r.s, r.e)));
 }
 const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
 const EXCL = 'nav,aside,form,pre,button,select,textarea,script,style,noscript,svg,math,table,header,footer,' +
@@ -176,7 +182,7 @@ block.querySelectorAll('.flr-s').forEach(el => {
 if (el.closest(BLOCKS) !== block) return;
 const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
 });
-map.forEach(els => S.sentences.push({ text: els.map(e => e.textContent).join('').replace(/\s+/g, ' ').trim(), els }));
+map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => e.textContent).join('')), els }));
 return;
 }
 const { nodes } = ownText(block);
@@ -185,7 +191,7 @@ nodes.forEach(n => { starts.push(raw.length); raw += n.data; });
 const ranges = sentenceRanges(raw);
 if (!ranges.length) return;
 const base = S.sentences.length;
-ranges.forEach(r => S.sentences.push({ text: raw.slice(r.s, r.e).replace(/\s+/g, ' '), els: [] }));
+ranges.forEach(r => S.sentences.push({ text: sentenceText(raw.slice(r.s, r.e)), els: [] }));
 nodes.forEach((n, ni) => {
 const ns = starts[ni], ne = ns + n.data.length;
 const frag = document.createDocumentFragment();
@@ -587,7 +593,7 @@ return cap(known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textConte
 }
 function fieldContext(f) {
 const v = f.value, r = sentenceRanges(v).find(r => r.e > f.selectionStart);
-return cap(r ? v.slice(r.s, r.e) : v);
+return cap(r ? sentenceText(v.slice(r.s, r.e)) : v);
 }
 function cap(t) {
 t = t.replace(/\s+/g, ' ').trim();
