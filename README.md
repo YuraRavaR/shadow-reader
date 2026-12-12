@@ -16,6 +16,9 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   A period after an English title (`Mr.`, `Dr.`, `Sen.`, `St.`, `vs.`) or before a number (`No. 5`, `p. 12`), after an initial in
   any script (`J. R. R. Tolkien`, `Т. Г. Шевченко`) or after the number that starts a heading or list item (`1. Introduction`)
   doesn't end a sentence, and a short dialogue tag stays with its quote (`“Alan!” Tanya shouted.`).
+  Footnote markers such as Wikipedia's `[1]` or `[13][14]`, right after a word or a period, stay with the sentence
+  they follow and are highlighted with it, but aren't spoken, translated or checked in «Диктант»; a click on one still
+  follows its link. The same goes for markers in text read «З буфера».
 - **Practice modes** — the «Режим» select in «Налаштування»: «Читання» (read along, the default), «Без тексту»
   (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed,
   and the panel's top row always shows the current mode next to the sentence counter, e.g. `Речення 3 / 12 · «Диктант»`.

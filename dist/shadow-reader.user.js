@@ -95,8 +95,18 @@
   const autoOff = () => dictating() || silent();
 
   // ---------- sentence splitting (returns offsets, so the page markup can be kept) ----------
+  // A footnote marker right after a word or a sentence's end: Wikipedia's "sign.[1]", "capacity[2] is", "brain.[13][14]",
+  // "[note 1]"; also in copied text. It belongs to the sentence it follows (and is highlighted with it), but isn't part
+  // of the sentence's text: not spoken, translated or compared. Not a marker: "Press [1]" (after a space), "items[0]".
+  const NOTE = '\\[(?:note )?[1-9]\\d{0,2}\\]';
+  const NOTE_MARKER = new RegExp('(?<=\\S)' + NOTE, 'g'); // every marker in a text
+  const NOTE_MARKERS_START = new RegExp('^(?:' + NOTE + ')+'); // the markers a text starts with
+  // a sentence's text: its slice of the page or of a text without footnote markers, on one line
+  const sentenceText = t => t.replace(NOTE_MARKER, '').replace(/\s+/g, ' ').trim();
   function sentenceRanges(raw) {
-    const text = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
+    const flat = raw.replace(/\s/g, ' '); // same length; newlines from HTML source must not split sentences
+    // markers become spaces for the segmenter, which would cut "sign.[1] Human" after "sign.[" (offsets stay the same)
+    const text = flat.replace(NOTE_MARKER, m => ' '.repeat(m.length));
     let segs = [];
     if (window.Intl && Intl.Segmenter) {
       for (const s of new Intl.Segmenter(LANG, { granularity: 'sentence' }).segment(text)) segs.push({ s: s.index, e: s.index + s.segment.length });
@@ -117,6 +127,7 @@
       if (last && continues(text.slice(last.s, last.e), text.slice(r.s, r.e), out.length === 1)) last.e = r.e;
       else out.push(r);
     }
+    out.forEach(r => { const m = NOTE_MARKERS_START.exec(flat.slice(r.e)); if (m) r.e += m[0].length; }); // "sign.[1]"
     return out;
   }
   // English titles that a name follows: "Maryland Sen. Chris Van Hollen", "Roe vs. Wade"
@@ -136,7 +147,7 @@
     return /(?:[!?…]|\.\.\.)["'”’»]$/.test(prev) && /\.$/.test(piece) && piece.split(/\s+/).length <= 4;
   }
   function splitSentences(text) {
-    return sentenceRanges(text).map(r => text.slice(r.s, r.e).replace(/\s+/g, ' '));
+    return sentenceRanges(text).map(r => sentenceText(text.slice(r.s, r.e)));
   }
 
   // ---------- find the main text on any page ----------
@@ -233,7 +244,7 @@
         if (el.closest(BLOCKS) !== block) return;
         const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
       });
-      map.forEach(els => S.sentences.push({ text: els.map(e => e.textContent).join('').replace(/\s+/g, ' ').trim(), els }));
+      map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => e.textContent).join('')), els }));
       return;
     }
     const { nodes } = ownText(block);
@@ -242,7 +253,7 @@
     const ranges = sentenceRanges(raw);
     if (!ranges.length) return;
     const base = S.sentences.length;
-    ranges.forEach(r => S.sentences.push({ text: raw.slice(r.s, r.e).replace(/\s+/g, ' '), els: [] }));
+    ranges.forEach(r => S.sentences.push({ text: sentenceText(raw.slice(r.s, r.e)), els: [] }));
     nodes.forEach((n, ni) => {
       const ns = starts[ni], ne = ns + n.data.length;
       const frag = document.createDocumentFragment();
@@ -709,7 +720,7 @@
   // the sentence of a text field's value that holds the selection
   function fieldContext(f) {
     const v = f.value, r = sentenceRanges(v).find(r => r.e > f.selectionStart);
-    return cap(r ? v.slice(r.s, r.e) : v);
+    return cap(r ? sentenceText(v.slice(r.s, r.e)) : v);
   }
   function cap(t) {
     t = t.replace(/\s+/g, ' ').trim();
