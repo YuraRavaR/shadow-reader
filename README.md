@@ -77,6 +77,12 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   their own; a double-click on the top row brings back the default. Below about 600px of width the buttons show only
   their icons, with the same tooltips. The translation popup is never placed under the panel, wherever it is.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
+- **Follows the page** — when the page puts new text in place of the old one while the panel is open (another article in a
+  single-page app, the browser's Back, another issue in Jira), the panel moves to it by itself: speech stops, the new
+  text is read sentence by sentence from the position saved for its address (sentence 1 if none), and the old page's
+  position stays with the old page. The same happens when the current sentence disappears from the page without the
+  address changing. Text added below (infinite scroll, "load more") is not added and doesn't interrupt playback; a
+  `#fragment` link, such as a footnote, or a new query (`?tab=…`) isn't a new address.
 - **Jira issue pages** — on a Jira Cloud issue the panel reads the issue's own text: the summary, then the description
   (with its headings and lists), then the comment bodies, in the order the page shows them. Field labels, the other
   fields, comment authors and dates are left out, logged in or not. Highlighting, the arrows, «Без тексту», «Диктант»
@@ -85,7 +91,7 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   still work, and once the panel is closed a click opens the editor as usual. A description or
   comment open in Jira's editor is never read or touched (select its text and press the bookmarklet, or use
   «З буфера»). Only the comments on the page when the panel opens are read; later ones come in after moving to another
-  issue and back.
+  issue and back, which the open panel follows.
 - **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування».
 
 No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).

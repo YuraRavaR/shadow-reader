@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Single-page articles</title></head><body>
+<nav><a href="/articles/one">One</a> <a href="/articles/two">Two</a></nav>
+<main id="app"></main>
+<script>
+// A single-page app: a link click or Back renders another article in place, changing the URL with the History API.
+// For the tests: go(name) is a link click, replaceArticle(name) renders without a URL change, loadMore() appends below.
+const ARTICLES = {
+  one: ['The first article', 'Rivers carry water from the hills to the sea. They shape the land along the way.',
+    'Some rivers freeze in winter. Others flood every spring after the snow melts.'],
+  two: ['The second article', 'Bees visit thousands of flowers every single day. They bring nectar back to the hive.',
+    'A hive can hold fifty thousand bees. Only one of them is the queen.'],
+  three: ['The third article', 'Mountains rise where the plates of the earth push together. Their peaks are cold all year.',
+    'Climbers start early in the morning. The weather turns quickly at the top.']
+};
+function render(name) {
+  const [title, ...paras] = ARTICLES[name];
+  document.getElementById('app').innerHTML = '<article><h1>' + title + '</h1>' + paras.map(p => '<p>' + p + '</p>').join('') + '</article>';
+}
+window.go = name => { history.pushState({}, '', '/articles/' + name); render(name); };
+window.replaceArticle = render;
+window.loadMore = () => {
+  const p = document.createElement('p');
+  p.textContent = 'This paragraph was loaded later. It sits below the rest of the article.';
+  document.querySelector('article').appendChild(p);
+};
+document.querySelector('nav').addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault();
+  go(a.pathname.split('/').pop());
+});
+window.addEventListener('popstate', () => render(location.pathname.split('/').pop()));
+render(location.pathname.split('/').pop());
+</script>
+</body></html>

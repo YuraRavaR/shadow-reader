@@ -35,10 +35,14 @@
     dictation: { label: 'Диктант', hides: true, dictation: true }
   };
   const savedMode = store.get('mode', 'reading');
+  // A page's address: the key its position is saved under. A #fragment (a footnote link) or a query is the same page.
+  const address = () => location.origin + location.pathname;
+  const posKey = () => 'pos:' + location.pathname;
 
   const S = {
     sentences: [],      // {text, els: [span, ...]}
-    cur: store.get('pos:' + location.pathname, 0),
+    cur: store.get(posKey(), 0),
+    posKey: posKey(),   // where the position of the text being read is saved: under its page's address
     rate: store.get('rate', 0.9),
     auto: store.get('auto', false),
     slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
@@ -57,6 +61,7 @@
     layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
     section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
     clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
+    seeking: false,     // the text read so far left the page; the new one is read once the page stops changing
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
     // per current sentence, reset on every sentence change (resetSentence):
@@ -226,7 +231,7 @@
         const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
       });
       map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => e.textContent).join('')), els }));
-      return;
+      if (map.size) return; // none left: the page rendered the block's text again, so it is wrapped anew
     }
     const { nodes } = ownText(block);
     let raw = ''; const starts = [];
@@ -283,10 +288,11 @@
     return (window.getSelection && window.getSelection().toString()) || '';
   }
 
-  function prepare() {
+  // useSelection: a selection of more than a few words is read instead of the page (when the panel opens)
+  function prepare(useSelection) {
     S.sentences = [];
-    S.clip = false; S.note = '';
-    const sel = selectedText().trim();
+    S.clip = false; S.note = ''; S.trFor = -1;
+    const sel = useSelection ? selectedText().trim() : '';
     if (sel.length > 30) {
       // read only the selected text
       S.sentences = textSentences(sel);
@@ -295,8 +301,60 @@
     }
     S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
     if (S.cur >= S.sentences.length) S.cur = 0;
-    S.url = location.href;
+    S.url = address();
+    S.posKey = posKey();
   }
+  // read the page again, from the position saved for its address
+  function reload(useSelection) {
+    stop();
+    readAgain(useSelection);
+  }
+  function readAgain(useSelection) {
+    clearTimeout(rescanTimer); rescanTimer = 0;
+    S.seeking = false;
+    S.cur = store.get(posKey(), 0);
+    resetSentence();
+    prepare(useSelection);
+  }
+
+  // ---------- the page changing under the panel ----------
+  // A single-page app replaces its text without loading a new page (another issue in Jira, Back): the open panel moves
+  // to the new text by itself. A new address, or the current sentence gone from the page, means the text read so far is
+  // gone: speech stops at once, and the page is read again once it has stopped changing (an app renders a page in steps),
+  // from the position saved for the address. Text added below (infinite scroll, "load more") changes nothing. Text from
+  // the clipboard or a selection isn't on the page: it stays until the address changes.
+  const QUIET = 400, MAX_WAIT = 2000; // ms: the page counts as rendered after QUIET without changes, or after MAX_WAIT
+  let rescanTimer = 0, rescanFrom = 0;
+  function pageChanged() {
+    if (address() !== S.url) return true;
+    const s = !S.clip && S.sentences[S.cur];
+    return !!(s && s.els.length && !s.els.some(el => el.isConnected));
+  }
+  // on every change of the page or its address while the panel is open, and before speaking or moving (the current
+  // sentence then is the one moved to); returns whether the text read so far is gone (the panel waits for the new one)
+  function watchPage() {
+    if (!panel || panel.style.display === 'none') return false;
+    if (!S.seeking && pageChanged()) loseText();
+    if (S.seeking || !S.sentences.length && !S.clip) scheduleRescan(); // no text found yet: maybe it is still loading
+    return S.seeking;
+  }
+  function loseText() {
+    S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+    S.sentences = [];
+    S.seeking = true;
+    stop();
+  }
+  function scheduleRescan() {
+    const now = Date.now();
+    if (!rescanTimer) rescanFrom = now;
+    clearTimeout(rescanTimer);
+    // nothing is playing (the speech stopped with the text, or there was no text): a word said from the popup goes on
+    rescanTimer = setTimeout(() => { readAgain(false); update(); }, Math.min(QUIET, rescanFrom + MAX_WAIT - now));
+  }
+  // changes outside the panel and the popup (the panel changes with every update())
+  const pageObserver = window.MutationObserver && new MutationObserver(recs => {
+    if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) watchPage();
+  });
 
   // ---------- voices ----------
   function scoreVoice(v) {
@@ -339,21 +397,22 @@
     if (i !== S.cur) resetSentence();
     S.cur = i;
     S.note = '';
-    if (!S.clip) store.set('pos:' + location.pathname, i);
+    if (!S.clip) store.set(S.posKey, i); // never under another page's address
     return i;
   }
 
   // a move (← →, ⏮ ⏭, a click on a sentence): speaks the sentence, unless «Без голосу» is on
   function goTo(i) {
-    if (!S.sentences.length) return;
+    if (watchPage() || !S.sentences.length) return;
     if (!silent()) return speak(i);
     select(i);
+    if (watchPage()) return; // the sentence moved to is no longer on the page
     S.follow = true; // nothing is spoken, so update() scrolls to the sentence once
     stop(); // a sentence still being spoken is cut off
   }
 
   function speak(i) {
-    if (!S.sentences.length) return;
+    if (watchPage() || !S.sentences.length) return;
     i = select(i);
     if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
     synth.cancel();
@@ -365,6 +424,7 @@
   // one reading of sentence i at `rate`; then `after()` (the slow pass: the normal one follows), or the end of playback.
   // Stop or another sentence drops the utterance (S.utter) and the pause timer, so nothing follows.
   function speakPass(i, rate, after) {
+    if (watchPage()) return; // e.g. the normal pass after the slow one, on a page that has just changed
     const u = new SpeechSynthesisUtterance(S.sentences[i].text);
     const v = currentVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
@@ -470,13 +530,13 @@
     useText(text);
   }
   // replaces the current text; starts at sentence 1 and never saves its position (the page's saved position is kept).
-  // It stays until the next «З буфера» or until the URL changes (open() scans the page again then).
+  // It stays until the next «З буфера» or until the URL changes (the page is read again then, see watchPage).
   function useText(text) {
     if (!/\p{L}/u.test(text || '')) { S.note = 'У буфері немає тексту — скопіюй (Ctrl+C) і спробуй ще'; update(); return; }
     stop();
     S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
     S.sentences = textSentences(text);
-    S.clip = true; S.cur = 0; S.url = location.href; S.trFor = -1; S.note = '';
+    S.clip = true; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
     resetSentence();
     hidePaste();
     update();
@@ -945,6 +1005,7 @@
     const clickedSentence = e => {
       const s = e.target.closest && e.target.closest('.flr-s');
       if (!s || S.clip || !panel || panel.style.display === 'none') return null; // clipboard text isn't on the page
+      if (!(S.sentences[+s.dataset.i] || { els: [] }).els.includes(s)) return null; // left from an earlier reading
       if (e.target.closest('a,button,input,label,summary')) return null; // keep links and controls working
       return s;
     };
@@ -965,13 +1026,15 @@
     // an earlier reading and every click while the panel is closed still reach Jira.
     document.addEventListener('click', e => {
       const s = clickedSentence(e);
-      if (!s || !(S.sentences[+s.dataset.i] || { els: [] }).els.includes(s)) return;
+      if (!s) return;
       if (!e.target.closest(JIRA_ROOTS) || e.target.closest(EDITOR + ',[role=button],[data-mention-id]')) return;
       e.stopPropagation();
       onSentenceClick(e);
     }, true);
 
     document.addEventListener('keydown', onKey, true);
+    window.addEventListener('popstate', watchPage);
+    if (window.navigation) navigation.addEventListener('currententrychange', watchPage); // also History API changes
     initLayout();
 
     if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices); }
@@ -1054,7 +1117,7 @@
   function update() {
     if (!panel) return;
     const n = S.sentences.length;
-    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : 'Текст не знайдено';
+    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
     els.modeName.textContent = ` · «${MODES[S.mode].label}»`; // the mode select is hidden in «Налаштування»
     els.note.style.display = S.note ? '' : 'none';
     els.note.textContent = S.note;
@@ -1066,7 +1129,7 @@
       : `<span class="flr-w flr-${r.kind}">${esc(r.word)}</span>`).join(' ');
     els.orig.textContent = S.result ? S.sentences[S.cur].text : '';
     els.input.readOnly = !!S.result; // the next Enter moves on
-    els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
+    els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : S.seeking ? '' : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
     els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
     els.reveal.style.display = hidesText() ? '' : 'none';
     els.reveal.disabled = !textHidden();
@@ -1106,12 +1169,8 @@
 
   function open() {
     if (!panel) buildUI();
-    if (S.url !== location.href || !S.sentences.length || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) {
-      stop();
-      S.cur = store.get('pos:' + location.pathname, 0);
-      S.revealed = false;
-      prepare();
-    }
+    if (!S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
+    if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
     if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
     panel.style.display = '';
     if (launch) launch.style.display = 'none';
@@ -1121,6 +1180,8 @@
   }
 
   function close() {
+    if (pageObserver) pageObserver.disconnect();
+    clearTimeout(rescanTimer); rescanTimer = 0;
     stop();
     if (S.recording && S.rec) S.rec.stop();
     hidePop();
