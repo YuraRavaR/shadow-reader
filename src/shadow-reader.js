@@ -91,14 +91,30 @@
       while (e > s && text[e - 1] === ' ') e--;
       return { s, e };
     }).filter(r => r.e > r.s && /[\p{L}\p{N}]/u.test(text.slice(r.s, r.e)));
-    // '"Just be confident!" said Alan's mum.' -> keep as one sentence
+    // Chrome's segmenter ends a sentence at every period, so pieces are joined back where the period doesn't end one
     const out = [];
     for (const r of segs) {
-      const t = text.slice(r.s, r.e);
-      if (out.length && (/^\p{Ll}/u.test(t) || t.length < 3)) out[out.length - 1].e = r.e;
+      const last = out[out.length - 1];
+      if (last && continues(text.slice(last.s, last.e), text.slice(r.s, r.e), out.length === 1)) last.e = r.e;
       else out.push(r);
     }
     return out;
+  }
+  // English titles that a name follows: "Maryland Sen. Chris Van Hollen", "Roe vs. Wade"
+  const TITLE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|Sen|Rep|Gov|Gen|Col|Lt|Sgt|Capt|Cmdr|Adm|Maj|Rev|Hon|Pres|St|Mt|Jr|Sr|vs|v)\.$/u;
+  // short forms that a number follows: "No. 5", "p. 12", "Fig. 3"; before a capital they end the sentence ("No. I stayed.")
+  const NUMBERED = /(?:^|[^\p{L}])(?:No|Nos|p|pp|Fig|fig|Vol|vol)\.$/u;
+  // an initial, in any script: "J. R. R. Tolkien", "(Т. Г. Шевченко)". Not "U.S." (a letter right after a period) and
+  // not the pronoun in "So did I."
+  const INITIAL = /(?:^|[\s(\[“"'‘«„])(?!I\.)\p{Lu}\.$/u;
+  // whether piece carries on the sentence in prev rather than starting a new one; atStart: prev starts the text
+  function continues(prev, piece, atStart) {
+    if (/^\p{Ll}/u.test(piece) || piece.length < 3) return true; // '"Just be confident!" said Alan's mum.'
+    if (TITLE.test(prev) || INITIAL.test(prev)) return true;
+    if (NUMBERED.test(prev) && /^\d/.test(piece)) return true;
+    if (atStart && /^\d{1,3}\.$/.test(prev)) return true; // the number of a heading or a list item: "1. Introduction"
+    // a short dialogue tag after an exclaimed or asked quote: '"Alan!" Tanya shouted.' (and, at that cost, '"Stop!" He left.')
+    return /(?:[!?…]|\.\.\.)["'”’»]$/.test(prev) && /\.$/.test(piece) && piece.split(/\s+/).length <= 4;
   }
   function splitSentences(text) {
     return sentenceRanges(text).map(r => text.slice(r.s, r.e).replace(/\s+/g, ' '));

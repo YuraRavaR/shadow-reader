@@ -36,11 +36,13 @@ export const URLS = {
   framed: 'https://jira.example.com/jira/software/projects/ONE/apps/zephyr',
   /** A Jira Cloud issue as a logged-in user sees it: editable fields wrapped in inline-edit forms, a comment being edited. */
   jira: 'https://jira.example.com/browse/ONE-42',
+  /** A news story with a numbered heading, a title (Sen.), initials and a dialogue tag. */
+  news: 'https://news.example.com/politics/race',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 
