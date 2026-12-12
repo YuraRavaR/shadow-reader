@@ -13,6 +13,9 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 ## Features
 
 - **Sentence by sentence** — reads one sentence, stops, lets you repeat; `Space` replays, `←` `→` move, click any sentence to start from it.
+  A period after an English title (`Mr.`, `Dr.`, `Sen.`, `St.`, `vs.`) or before a number (`No. 5`, `p. 12`), after an initial in
+  any script (`J. R. R. Tolkien`, `Т. Г. Шевченко`) or after the number that starts a heading or list item (`1. Introduction`)
+  doesn't end a sentence, and a short dialogue tag stays with its quote (`“Alan!” Tanya shouted.`).
 - **Practice modes** — the «Режим» select in «Налаштування»: «Читання» (read along, the default), «Без тексту»
   (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed,
   and the panel's top row always shows the current mode next to the sentence counter, e.g. `Речення 3 / 12 · «Диктант»`.
