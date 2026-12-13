@@ -98,7 +98,10 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   comment open in Jira's editor is never read or touched (select its text and press the bookmarklet, or use
   «З буфера»). Only the comments on the page when the panel opens are read; later ones come in after moving to another
   issue and back, which the open panel follows.
-- **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування».
+- **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування». The best voice
+  for the page's language is the default. macOS novelty voices (Albert, Bad News, Bahh, Bells, Boing, Bubbles, Cellos,
+  Good News, Jester, Organ, Superstar, Trinoids, Whisper, Wobble, Zarvox) are left out of the list; if one was saved
+  for the site, the default voice is used instead.
 
 No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).
 
