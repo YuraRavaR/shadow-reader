@@ -327,6 +327,7 @@ function loseText() {
 S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
 S.sentences = [];
 S.seeking = true;
+S.note = ''; // e.g. «Кінець тексту» of the text that is gone
 stop();
 }
 function scheduleRescan() {
@@ -377,8 +378,11 @@ S.note = '';
 if (!S.clip) store.set(S.posKey, i); // never under another page's address
 return i;
 }
+const END_NOTE = 'Кінець тексту';
+function showEnd() { S.note = END_NOTE; stop(); }
 function goTo(i) {
 if (watchPage() || !S.sentences.length) return;
+if (i >= S.sentences.length) return showEnd();
 if (!silent()) return speak(i);
 select(i);
 if (watchPage()) return; // the sentence moved to is no longer on the page
@@ -407,10 +411,13 @@ if (S.utter !== u) return;
 S.utter = null;
 if (after) return after();
 S.speaking = false;
-if (S.auto && !autoOff() && S.cur < S.sentences.length - 1) {
+if (S.auto && !autoOff()) {
+if (S.cur >= S.sentences.length - 1) S.note = END_NOTE; // auto-pause has read the last sentence: it stops here
+else {
 const dur = started ? performance.now() - started : 2000;
 S.waiting = true;
 S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, Math.max(1200, dur * S.pause));
+}
 }
 update();
 };
@@ -901,7 +908,7 @@ b.blur();
 });
 els.input.addEventListener('keydown', e => {
 if (e.isComposing || e.keyCode === 229) return; // Enter that ends an IME composition (229: Safari)
-if (e.key === 'Enter') { e.preventDefault(); if (!S.result) checkDictation(); else if (S.cur < S.sentences.length - 1) next(); }
+if (e.key === 'Enter') { e.preventDefault(); if (!S.result) checkDictation(); else next(); } // on the last sentence: «Кінець тексту»
 else if (e.key === 'Tab') { e.preventDefault(); playCur(); }
 else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); els.input.blur(); }
 });
