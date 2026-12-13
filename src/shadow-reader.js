@@ -429,8 +429,10 @@
     if (/en-us|en-gb/i.test(v.lang)) s += 2;
     return s;
   }
+  // macOS novelty voices: no use for shadowing, so never offered (a saved one falls back to the default)
+  const NOVELTY_VOICES = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)$/i;
   function loadVoices() {
-    const all = synth ? synth.getVoices() : [];
+    const all = (synth ? synth.getVoices() : []).filter(v => !NOVELTY_VOICES.test(v.name));
     let vs = all.filter(v => v.lang.toLowerCase().startsWith(LANG));
     if (!vs.length) vs = all;
     S.voices = vs.sort((a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name));

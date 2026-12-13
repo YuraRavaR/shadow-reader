@@ -348,8 +348,9 @@ if (/samantha|daniel|serena|karen|moira|ava|zoe|evan|nathan/i.test(v.name)) s +=
 if (/en-us|en-gb/i.test(v.lang)) s += 2;
 return s;
 }
+const NOVELTY_VOICES = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)$/i;
 function loadVoices() {
-const all = synth ? synth.getVoices() : [];
+const all = (synth ? synth.getVoices() : []).filter(v => !NOVELTY_VOICES.test(v.name));
 let vs = all.filter(v => v.lang.toLowerCase().startsWith(LANG));
 if (!vs.length) vs = all;
 S.voices = vs.sort((a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name));

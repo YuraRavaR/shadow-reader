@@ -60,22 +60,25 @@ export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 /**
  * Browser APIs the script depends on are replaced with fakes:
  * - speechSynthesis logs every utterance it is given (text, voice, rate) and "finishes" each one after 200 ms;
+ *   its voices are Samantha, Zoe (Premium) and Thomas, or `window.__voices` when a spec sets it (see `withVoices`);
  * - fetch answers like Google Translate (or MyMemory when window.__googleDown is set).
  */
 /** One utterance as the fake speech engine logged it. */
 export type Utterance = { text: string; voice?: string; rate: number };
+/** One voice of the fake speech engine. */
+export type FakeVoice = { name: string; lang: string; voiceURI: string };
 
 const MOCKS = () => {
   const w = window as any;
   w.__utterances = [] as Utterance[];
-  const voices = [
+  const voices: FakeVoice[] = [
     { name: 'Samantha', lang: 'en-US', voiceURI: 'samantha' },
     { name: 'Zoe (Premium)', lang: 'en-US', voiceURI: 'zoe' },
     { name: 'Thomas', lang: 'fr-FR', voiceURI: 'thomas' },
   ];
   Object.defineProperty(window, 'speechSynthesis', {
     value: {
-      getVoices: () => voices,
+      getVoices: () => w.__voices ?? voices,
       cancel() {}, resume() {}, addEventListener() {},
       speak(u: any) {
         w.__utterances.push({ text: u.text, voice: u.voice?.name, rate: u.rate });
@@ -95,6 +98,11 @@ const MOCKS = () => {
     return { ok: true, json: async () => ({ responseData: { translatedText: `[mm] ${q}` } }) };
   };
 };
+
+/** Replaces the fake engine's voices for this page (call before `reader.open`). */
+export function withVoices(page: Page, voices: FakeVoice[]) {
+  return page.addInitScript(vs => { (window as any).__voices = vs; }, voices);
+}
 
 /** Fake Tampermonkey storage: GM_getValue/GM_setValue backed by a Node-side object (shared across pages). */
 export function withGM(script: string, store: Record<string, string>) {
