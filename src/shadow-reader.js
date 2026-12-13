@@ -152,6 +152,59 @@
     // <header>/<footer> inside the article itself (e.g. the post title) are fine
     return !(/^(HEADER|FOOTER)$/.test(ex.tagName) && container !== document.body && container.contains(ex) && ex !== container);
   }
+  // Inside or next to the article but not part of it: captions and photo credits, footnote and reference lists, lists
+  // of other articles ("Most viewed"), a photo or a video with the text around it. Named by the element or by a whole
+  // word in its id, class or data-* name ("credit-caption", "most-viewed"; not "incredible" or "has-captions").
+  const BESIDE = 'figcaption,.references,.reflist,.refbegin,.footnotes,.thumbcaption,' +
+    '[role=doc-endnotes],[role=doc-bibliography],[role=doc-footnote]';
+  const BESIDE_NAME = /(^|[^a-z])(caption|credits?|most-?(viewed|popular|read)|related|recirc)([^a-z]|$)/;
+  const BESIDE_ATTRS = ['id', 'class', 'data-component', 'data-link-name', 'data-testid'];
+  const MEDIA = 'img,picture,video,iframe,canvas,svg';
+  function besideArticle(b, container) {
+    const quote = b.closest('blockquote');
+    for (let e = b; e && e !== container; e = e.parentElement) {
+      if (e.matches(BESIDE) || BESIDE_ATTRS.some(a => BESIDE_NAME.test((e.getAttribute(a) || '').toLowerCase()))) return true;
+      if (e.tagName === 'FIGURE' && e.querySelector(MEDIA) && !(quote && e.contains(quote))) return true; // a quote set as a figure is read
+    }
+    return false;
+  }
+  // The headings that start the matter after an article (as on Wikipedia, in a few languages): reading stops before the
+  // first of them that only such headings follow, so a "Notes" section in the middle of an article is read.
+  const END_HEADING = new RegExp('^(references|notes|notes and references|references and notes|footnotes|citations|sources|' +
+    'bibliography|literature|works cited|see also|further reading|external links|примітки|джерела|література|посилання|' +
+    'див\\. також|дивіться також|примечания|источники|литература|ссылки|см\\. также|einzelnachweise|anmerkungen|literatur|' +
+    'siehe auch|weblinks|notes et références|références|voir aussi|liens externes|bibliographie|referencias|notas|' +
+    'véase también|enlaces externos|bibliografía|voci correlate|collegamenti esterni|bibliografia|przypisy|zobacz też|' +
+    'linki zewnętrzne)$');
+  const headingText = h => h.textContent.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').replace(/:$/, '').trim().toLowerCase();
+  function endMatter(headings) {
+    const level = h => +h.tagName[1];
+    return headings.find((h, i) => END_HEADING.test(headingText(h)) &&
+      headings.slice(i + 1).every(n => level(n) > level(h) || END_HEADING.test(headingText(n)))) || null;
+  }
+  const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); // b comes after a
+
+  // Text laid out on the page but out of sight: placed off the page (position: absolute; left: -9999px), clipped to
+  // nothing or squeezed into a pixel (text for screen readers only). The answers are kept during one scan of the page.
+  let scan = null; // {hidden: Map element → boolean, text: Map block → its text nodes} while the page is being read
+  function unseen(el) {
+    if (scan && scan.hidden.has(el)) return scan.hidden.get(el);
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    const clip = /rect\(([^)]*)\)/.exec(cs.clip), c = clip && clip[1].split(/[\s,]+/).map(parseFloat); // top right bottom left
+    // off the page: only a placed element counts; text in a box that scrolls is merely out of view
+    const offPage = /^(absolute|fixed)$/.test(cs.position) && (r.width > 0 || r.height > 0) &&
+      (r.right + (cs.position === 'fixed' ? 0 : Math.max(0, scrollX)) <= 0 || r.bottom + (cs.position === 'fixed' ? 0 : scrollY) <= 0);
+    const hidden = offPage || /inset\(\s*(50|100)%\s*\)/.test(cs.clipPath) || !!c && (c[1] - c[3] <= 1 || c[2] - c[0] <= 1) ||
+      cs.overflow !== 'visible' && (r.width <= 1 || r.height <= 1);
+    if (scan) scan.hidden.set(el, hidden);
+    return hidden;
+  }
+  // el is visibility: hidden, or it or one of its ancestors below `top` is out of sight
+  function unseenBelow(el, top) {
+    if (getComputedStyle(el).visibility === 'hidden') return true;
+    for (let e = el; e && e !== top; e = e.parentElement) if (unseen(e)) return true;
+    return false;
+  }
   function findContainer() {
     const score = new Map();
     const add = (el, v) => { if (el && el !== document.documentElement) score.set(el, (score.get(el) || 0) + v); };
@@ -182,44 +235,51 @@
   function jiraBlocks() {
     return Array.from(document.querySelectorAll(BLOCKS)).filter(b => {
       const root = b.closest(JIRA_ROOTS);
-      return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b);
+      return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b, root);
     });
   }
+  // The blocks of the article, in page order. Only reads the page (layout included); the caller wraps them afterwards.
   function findBlocks() {
     if (document.querySelector(JIRA_DESC)) return jiraBlocks();
     const container = findContainer();
-    let lo = null, hi = null;
-    if (IS_FABULANG) { // story only: after the title, before the quiz
+    const article = b => !excluded(b, container) && !besideArticle(b, container) && worthReading(b, container);
+    // read after `lo` (or from `first` on), up to `end`
+    let lo = null, first = null, end = endMatter(Array.from(container.querySelectorAll('h2,h3')).filter(article));
+    if (IS_FABULANG) { // the story only: from its first paragraph, after the title and the site's instructions, to the quiz
       lo = document.querySelector('h1');
-      hi = Array.from(document.querySelectorAll('h2,h3')).find(h => /quiz/i.test(h.textContent));
+      const quiz = Array.from(document.querySelectorAll('h2,h3')).find(h => /quiz/i.test(h.textContent));
+      if (quiz && (!end || follows(quiz, end))) end = quiz;
+      first = Array.from(container.querySelectorAll('p')).find(p => (!lo || follows(lo, p)) && (!end || follows(p, end)) && article(p)) || null;
     }
     return Array.from(container.querySelectorAll(BLOCKS)).filter(b => {
-      if (excluded(b, container)) return false;
-      if (lo && !(lo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
-      if (hi && !(hi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) return false;
-      return worthReading(b);
+      if (first ? b !== first && !follows(first, b) : lo && !follows(lo, b)) return false;
+      if (end && !follows(b, end)) return false;
+      return article(b);
     });
   }
-  // a block worth reading: shown, with letters of its own, not a list of links
-  function worthReading(b) {
-    if (!visible(b)) return false;
+  // a block worth reading: shown, with letters of its own, not a list of links; `root`: the part of the page read
+  function worthReading(b, root) {
+    if (!visible(b) || unseenBelow(b, root)) return false;
     const t = ownText(b).nodes.map(n => n.data).join('');
     if (!/[\p{L}]/u.test(t)) return false;
     if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
     return true;
   }
-  // text nodes that belong to this block (not to a nested block like a sub-list item)
+  // text nodes that belong to this block (not to a nested block like a sub-list item), without text out of sight
   function ownText(block) {
+    if (scan && scan.text.has(block)) return { nodes: scan.text.get(block) };
     const nodes = [];
     const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
       acceptNode: n => {
         const pe = n.parentElement;
         if (!pe || pe.closest(BLOCKS) !== block) return NodeFilter.FILTER_REJECT;
         if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true]')) return NodeFilter.FILTER_REJECT;
+        if (unseenBelow(pe, block)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
     while (w.nextNode()) nodes.push(w.currentNode);
+    if (scan) scan.text.set(block, nodes);
     return { nodes };
   }
   // wrap each sentence's text in <span class="flr-s"> pieces without touching links/formatting
@@ -297,7 +357,9 @@
       // read only the selected text
       S.sentences = textSentences(sel);
     } else {
-      findBlocks().forEach(wrapBlock);
+      // the page is read (styles, layout) before any block is wrapped, so wrapping doesn't make the browser lay it out again
+      scan = { hidden: new Map(), text: new Map() };
+      try { findBlocks().forEach(wrapBlock); } finally { scan = null; }
     }
     S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
     if (S.cur >= S.sentences.length) S.cur = 0;

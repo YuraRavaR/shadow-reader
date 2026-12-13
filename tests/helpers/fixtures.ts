@@ -38,15 +38,22 @@ export const URLS = {
   jira: 'https://jira.example.com/browse/ONE-42',
   /** A news story with a numbered heading, a title (Sen.), initials and a dialogue tag. */
   news: 'https://news.example.com/politics/race',
-  /** A Wikipedia article: footnote markers as superscript reference links, `[1]` after a period or a word. */
+  /**
+   * A Wikipedia article: footnote markers as superscript reference links, `[1]` after a period or a word; a captioned
+   * thumbnail; See also, Notes, References, Further reading and External links after the article.
+   */
   wikipedia: 'https://en.wikipedia.org/wiki/Language',
   /** A single-page app: links and Back render another article in place and change the URL with the History API. */
   spa: 'https://app.example.com/articles/one',
+  /** A newspaper article: photos with captions and credits, text hidden off-screen or for screen readers, footnotes and "Most viewed". */
+  paper: 'https://paper.example.com/lifeandstyle/2026/dec/01/teaching-english-in-japan',
+  /** A Fabulang story in German: the site's English instruction box above it, the English translation hidden. */
+  fabulangDe: 'https://www.fabulang.com/en/de/stories/b1-statue-taenzer',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 

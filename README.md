@@ -77,6 +77,12 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   their own; a double-click on the top row brings back the default. Below about 600px of width the buttons show only
   their icons, with the same tooltips. The translation popup is never placed under the panel, wherever it is.
 - **Any site** — finds the main text and skips menus, sidebars, comments and code blocks; links and formatting keep working.
+  Only the article is read: photo captions and credits, text placed off-screen or hidden for screen readers, footnote
+  and reference lists and lists of other articles ("Most viewed") are left out, and reading ends before the sections
+  that follow an article, such as Wikipedia's See also, Notes, References, Further reading and External links (also in
+  a few other languages, e.g. «Примітки», «Див. також»); a section such as "Notes" followed by more of the article is
+  still read. On a Fabulang story the reading starts at the story's first
+  paragraph, after the site's instructions, and stops before the quiz.
 - **Follows the page** — when the page puts new text in place of the old one while the panel is open (another article in a
   single-page app, the browser's Back, another issue in Jira), the panel moves to it by itself: speech stops, the new
   text is read sentence by sentence from the position saved for its address (sentence 1 if none), and the old page's
