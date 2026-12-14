@@ -71,6 +71,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
+  With Tampermonkey it is one list for every site; the bookmarklet keeps a separate list on each site (the page's own
+  storage), and «Мої слова» says so: «Список лише цього сайту (jira.example.com): на інших сайтах — свої».
 - **Resize and move the panel** — drag any edge or corner to resize it (the cursor changes near them; at least
   340×180px) and drag its top row to move it. A taller panel shows more of a long sentence; «Налаштування», «Мої слова»
   and the «Диктант» field add their height on top, growing the panel upwards from its bottom edge. The panel always

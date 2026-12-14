@@ -973,6 +973,7 @@
   #flr-panel .flr-li{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid #262a31}
   #flr-panel .flr-li button{background:none;border:0;color:#9aa4b2;padding:0 4px}
   #flr-panel .flr-li-c{color:#8b949e;font-size:12.5px}
+  #flr-panel .flr-site{margin-top:6px}
   `;
 
   let panel, launch, els = {};
@@ -1026,6 +1027,7 @@
       </div></div>
       <div class="flr-list" style="display:none">
         <div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
+        ${GM_OK ? '' : `<div class="flr-li-c flr-site">Список лише цього сайту (${esc(location.host)}): на інших сайтах — свої</div>`}
         <div class="flr-items"></div>
       </div>
       <div class="flr-keys"></div>
