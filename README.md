@@ -71,6 +71,12 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
+- **Collapse to translation only** (▁ / `H`) — the panel folds into a small «🎧 Розгорнути» chip in the bottom-right
+  corner, for reading the page yourself: speech, auto-pause and a recording stop, and nothing on the page is highlighted
+  or blurred. A double-click on a word or a selected phrase still opens the translation popup, and «➕ У список» saves the
+  word with its sentence. A click on a sentence doesn't move to it (on a Jira issue it still doesn't open the editor), and
+  every key except `H` (expand) and `Esc` (close the popup) is the page's again. «🎧 Розгорнути», `H` or the bookmarklet
+  bring the panel back on the same sentence; ✕ on the chip closes the app. The panel always opens expanded.
 - **Resize and move the panel** — drag any edge or corner to resize it (the cursor changes near them; at least
   340×180px) and drag its top row to move it. A taller panel shows more of a long sentence; «Налаштування», «Мої слова»
   and the «Диктант» field add their height on top, growing the panel upwards from its bottom edge. The panel always
@@ -138,6 +144,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `T` | translation of the current sentence |
 | `L` | my words list |
 | `C` | read the copied text («З буфера») |
+| `H` | collapse the panel to translation only / expand it again |
 | `O` | settings («Налаштування»): mode, voice, speed, pause |
 | `Esc` / `Esc Esc` | stop / close the panel; closes the translation popup or «Налаштування» first; in the «Диктант» field `Esc` leaves the field |
 
