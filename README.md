@@ -71,6 +71,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
+  With Tampermonkey it is one list for every site; the bookmarklet keeps a separate list on each site (the page's own
+  storage), and «Мої слова» says so: «Список лише цього сайту (jira.example.com): на інших сайтах — свої».
 - **Collapse to translation only** (▁ / `H`) — the panel folds into a small «🎧 Розгорнути» chip in the bottom-right
   corner, for reading the page yourself: speech, auto-pause and a recording stop, and nothing on the page is highlighted
   or blurred. A double-click on a word or a selected phrase still opens the translation popup, and «➕ У список» saves the
