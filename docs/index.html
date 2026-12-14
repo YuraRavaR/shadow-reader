@@ -17,7 +17,7 @@
 </style>
 </head>
 <body>
-<h1>🎧 Shadow Reader <small style="font-size:14px;color:#888">v1.12.0 · 9 грудня 2026 · <a href="#whats-new">що нового ↓</a></small></h1>
+<h1>🎧 Shadow Reader <small style="font-size:14px;color:#888">v1.13.0 · 14 грудня 2026 · <a href="#whats-new">що нового ↓</a></small></h1>
 <p class="sub">Озвучує текст на Fabulang і на будь-якому сайті (статті, блоги, документація) по одному реченню, зупиняється, щоб ти повторив, дає записати себе для порівняння і перекладає вибрані слова українською.</p>
 
 <h2>Спосіб 1 — закладка (найпростіше)</h2>
@@ -41,6 +41,17 @@
 
 <section id="whats-new">
 <h2>Що нового</h2>
+<h3 id="v1.13.0">1.13.0 · 14 грудня 2026</h3>
+<ul lang="en">
+  <li>New ▁ button and H key: the panel collapses to a small «🎧 Розгорнути» chip for reading the page yourself. Speech stops and nothing is highlighted, but a double-click or a selected phrase still translates, and «➕ У список» saves the word. H, the chip or the bookmarklet bring the panel back on the same sentence.</li>
+  <li>With the bookmarklet, «Мої слова» now says the list belongs to this site only: each site keeps its own list. With Tampermonkey it is still one list for every site.</li>
+  <li>Titles, initials, numbers and numbered headings (Mr., J. R. R. Tolkien, No. 5, 1. Introduction) no longer split a sentence, and a short dialogue tag stays with its quote.</li>
+  <li>Footnote markers such as Wikipedia's [1] stay with their sentence and aren't spoken, translated or checked in «Диктант».</li>
+  <li>The open panel follows the page: when a single-page app or Jira shows another article or issue, the new text is read from its saved position.</li>
+  <li>Only the article is read: photo captions, hidden text, footnote and reference lists, "Most viewed" lists, sections such as See also and References, and Fabulang's instructions are skipped.</li>
+  <li>macOS novelty voices (Albert, Bad News, Bells, Zarvox, …) are no longer offered in the voice list.</li>
+  <li>On the last sentence the panel says «Кінець тексту» instead of doing nothing.</li>
+</ul>
 <h3 id="v1.12.0">1.12.0 · 9 грудня 2026</h3>
 <ul lang="en">
   <li>Jira issue pages: the panel reads the issue's own text — the summary, the description and the comments, in page order — and skips field labels, the other fields, comment authors and dates. A description or comment open in Jira's editor is left alone.</li>
@@ -52,12 +63,6 @@
   <li>New «Без голосу» toggle (🔇 / N): the arrows, ⏮ / ⏭ and a click on a sentence only move to it, without speaking, for reading with the translation. Space still plays the sentence.</li>
   <li>Resize the panel by any edge or corner and move it by its top row. Each site remembers its size and place, and a double-click on the top row brings back the default.</li>
   <li>The mode, voice, speed and pause moved into a ⚙ «Налаштування» section (O), so the panel is shorter. The top row now shows the current mode.</li>
-</ul>
-<h3 id="v1.10.0">1.10.0 · 1 грудня 2026</h3>
-<ul lang="en">
-  <li>New «📋 З буфера» button (C): copy text the app can't see on the page — for example a test case in a Jira app — and it is read sentence by sentence.</li>
-  <li>The copied text starts from its first sentence and doesn't move your place in the article; if Chrome won't let the app read the clipboard, a field in the panel takes Ctrl+V instead.</li>
-  <li>Translating a word selected in a text field now opens the popup next to the field and saves the field's sentence with the word; password fields are ignored.</li>
 </ul>
 <p><a href="https://github.com/YuraRavaR/shadow-reader/blob/main/CHANGELOG.md">Повний список змін</a></p>
 </section>

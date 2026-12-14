@@ -2,6 +2,17 @@
 
 User-facing changes in each version of Shadow Reader, newest first.
 
+## 1.13.0 — 2026-12-14
+
+- New ▁ button and H key: the panel collapses to a small «🎧 Розгорнути» chip for reading the page yourself. Speech stops and nothing is highlighted, but a double-click or a selected phrase still translates, and «➕ У список» saves the word. H, the chip or the bookmarklet bring the panel back on the same sentence.
+- With the bookmarklet, «Мої слова» now says the list belongs to this site only: each site keeps its own list. With Tampermonkey it is still one list for every site.
+- Titles, initials, numbers and numbered headings (Mr., J. R. R. Tolkien, No. 5, 1. Introduction) no longer split a sentence, and a short dialogue tag stays with its quote.
+- Footnote markers such as Wikipedia's [1] stay with their sentence and aren't spoken, translated or checked in «Диктант».
+- The open panel follows the page: when a single-page app or Jira shows another article or issue, the new text is read from its saved position.
+- Only the article is read: photo captions, hidden text, footnote and reference lists, "Most viewed" lists, sections such as See also and References, and Fabulang's instructions are skipped.
+- macOS novelty voices (Albert, Bad News, Bells, Zarvox, …) are no longer offered in the voice list.
+- On the last sentence the panel says «Кінець тексту» instead of doing nothing.
+
 ## 1.12.0 — 2026-12-09
 
 - Jira issue pages: the panel reads the issue's own text — the summary, the description and the comments, in page order — and skips field labels, the other fields, comment authors and dates. A description or comment open in Jira's editor is left alone.
