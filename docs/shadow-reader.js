@@ -4,7 +4,7 @@ const VERSION = '1.12.0';
 if (window.__flr) {
 if (window.__flr.version === VERSION) { window.__flr.open(); return; }
 try { window.__flr.close(); } catch (e) {}
-['flr-panel', 'flr-launch', 'flr-style', 'flr-pop'].forEach(id => document.querySelectorAll('#' + id).forEach(el => el.remove()));
+['flr-panel', 'flr-launch', 'flr-mini', 'flr-style', 'flr-pop'].forEach(id => document.querySelectorAll('#' + id).forEach(el => el.remove()));
 }
 const store = {
 get(k, d) { try { const v = localStorage.getItem('flr-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -48,6 +48,7 @@ clip: false,        // the text came from the clipboard («З буфера»): n
 seeking: false,     // the text read so far left the page; the new one is read once the page stops changing
 note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
 follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
+collapsed: false,   // the panel is folded into the chip (#flr-mini): only word translation works
 revealed: false,    // the sentence is shown in a mode that hides text
 result: null        // «Диктант»: the checked words (compareWords), null until checked
 };
@@ -105,7 +106,7 @@ return sentenceRanges(text).map(r => sentenceText(text.slice(r.s, r.e)));
 const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
 const EXCL = 'nav,aside,form,pre,button,select,textarea,script,style,noscript,svg,math,table,header,footer,' +
 '[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' +
-'#flr-panel,#flr-pop,#flr-launch';
+'#flr-panel,#flr-pop,#flr-launch,#flr-mini';
 const visible = el => el.getClientRects().length > 0;
 const linkDensity = el => {
 const t = el.textContent.trim().length || 1;
@@ -635,8 +636,8 @@ if (els.orig.contains(el) && S.result) return els.orig;
 return null;
 }
 function onMouseUp(e) {
-if (!IS_FABULANG && !(panel && panel.style.display !== 'none')) return;
-if (e.target.closest && e.target.closest('#flr-pop,#flr-launch')) return;
+if (!IS_FABULANG && !S.collapsed && !(panel && panel.style.display !== 'none')) return;
+if (e.target.closest && e.target.closest('#flr-pop,#flr-launch,#flr-mini')) return;
 if (e.target.closest && e.target.closest('#flr-panel') && !translatableArea(e.target)) return;
 setTimeout(() => {
 const fs = fieldSelection(), sel = window.getSelection();
@@ -760,8 +761,9 @@ els.listItems.innerHTML = list.length ? list.map((x, i) =>
 : '<div class="flr-li-c">Поки порожньо. Двічі клікни по слову в тексті → «➕ У список».</div>';
 }
 const CSS = `
-.flr-s{cursor:pointer;border-radius:4px;transition:background .15s;padding:1px 0}
-.flr-s:hover{background:rgba(255,214,0,.22)}
+.flr-s{border-radius:4px;transition:background .15s;padding:1px 0}
+.flr-reading .flr-s{cursor:pointer}
+.flr-reading .flr-s:hover{background:rgba(255,214,0,.22)}
 .flr-s.flr-cur{background:#ffe066;color:#111;box-shadow:0 0 0 2px #ffe066}
 .flr-s.flr-blur{color:transparent!important;text-shadow:0 0 9px rgba(128,128,128,.95)!important}
 .flr-s.flr-cur.flr-blur{text-shadow:0 0 9px rgba(0,0,0,.6)!important}
@@ -800,7 +802,13 @@ background:#16181d;color:#eee;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,
 #flr-panel select{background:#2b2f37;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:6px;max-width:210px}
 #flr-panel label{display:flex;align-items:center;gap:5px;color:#c9d1d9;font-size:13px}
 #flr-panel input[type=range]{width:80px}
-#flr-panel .flr-x{background:none;border:0;color:#9aa4b2;font-size:18px;padding:0 4px}
+#flr-panel .flr-x,#flr-panel .flr-min{background:none;border:0;color:#9aa4b2;font-size:18px;padding:0 4px}
+#flr-panel .flr-top-b{display:flex;gap:4px}
+#flr-mini{position:fixed;right:18px;bottom:18px;z-index:2147483646;display:flex;align-items:center;gap:2px;padding:4px;
+background:#16181d;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.35);font:600 14px/1 system-ui,sans-serif}
+#flr-mini button{background:none;border:0;color:#eee;font:inherit;padding:8px 10px;border-radius:999px;cursor:pointer}
+#flr-mini button:hover{background:#2b2f37}
+#flr-mini .flr-mini-x{color:#9aa4b2;padding:8px}
 #flr-panel .flr-keys{margin-top:8px;color:#7d8590;font-size:11.5px}
 #flr-panel .flr-sep{flex:1}
 #flr-panel .flr-in,#flr-panel .flr-paste{width:100%;background:#0d1117;color:#fff;border:1px solid #3a3f49;border-radius:8px;padding:8px 10px;font-size:16px;outline:none}
@@ -833,7 +841,7 @@ border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22
 #flr-panel .flr-li-c{color:#8b949e;font-size:12.5px}
 #flr-panel .flr-site{margin-top:6px}
 `;
-let panel, launch, els = {};
+let panel, launch, mini, els = {};
 function setLabel(b, icon, label) {
 if (b.textContent !== icon + ' ' + label) b.innerHTML = icon + '<span class="flr-lbl"> ' + esc(label) + '</span>';
 }
@@ -848,7 +856,8 @@ ensureStyle();
 panel = h('div', { id: 'flr-panel' });
 panel.innerHTML = `
 <div class="flr-top"><span><span class="flr-count"></span><span class="flr-mode"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
-<button class="flr-x" title="Закрити (Esc двічі)">✕</button></div>
+<span class="flr-top-b"><button class="flr-min" title="Згорнути: лише переклад слів (H)">▁</button>
+<button class="flr-x" title="Закрити (Esc двічі)">✕</button></span></div>
 <div class="flr-text"></div>
 <div class="flr-note" style="display:none"></div>
 <input class="flr-paste" type="text" placeholder="Встав текст: Ctrl+V" autocomplete="off" style="display:none">
@@ -886,6 +895,14 @@ ${GM_OK ? '' : `<div class="flr-li-c flr-site">Список лише цього 
 <div class="flr-keys"></div>
 ${['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(d => `<div class="flr-h" data-h="${d}"></div>`).join('')}`;
 document.body.appendChild(panel);
+mini = h('div', { id: 'flr-mini', style: 'display:none' },
+'<button class="flr-mini-open" title="Розгорнути Shadow Reader (H)">🎧 Розгорнути</button>' +
+'<button class="flr-mini-x" title="Закрити Shadow Reader">✕</button>');
+mini.addEventListener('click', e => {
+const b = e.target.closest('button'); if (!b) return;
+if (b.classList.contains('flr-mini-x')) close(); else open();
+});
+document.body.appendChild(mini);
 els = {
 count: panel.querySelector('.flr-count'), modeName: panel.querySelector('.flr-mode'), state: panel.querySelector('.flr-state'), text: panel.querySelector('.flr-text'),
 tr: panel.querySelector('.flr-tr'), trBtn: panel.querySelector('[data-a=tr]'),
@@ -905,6 +922,7 @@ panel.addEventListener('click', e => {
 const b = e.target.closest('button'); if (!b) return;
 if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
 if (b.classList.contains('flr-x')) return close();
+if (b.classList.contains('flr-min')) return collapse();
 ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
 b.blur();
 });
@@ -928,14 +946,14 @@ els.pause.addEventListener('change', () => els.pause.blur());
 let clickTimer = null;
 const clickedSentence = e => {
 const s = e.target.closest && e.target.closest('.flr-s');
-if (!s || S.clip || !panel || panel.style.display === 'none') return null; // clipboard text isn't on the page
+if (!s || S.clip || !panel || panel.style.display === 'none' && !S.collapsed) return null;
 if (!(S.sentences[+s.dataset.i] || { els: [] }).els.includes(s)) return null; // left from an earlier reading
 if (e.target.closest('a,button,input,label,summary')) return null; // keep links and controls working
 return s;
 };
 const onSentenceClick = e => {
 const s = clickedSentence(e);
-if (!s) return;
+if (!s || S.collapsed) return;
 clearTimeout(clickTimer);
 if (e.detail > 1) return;
 clickTimer = setTimeout(() => {
@@ -959,13 +977,19 @@ if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voic
 }
 let lastEsc = 0;
 function onKey(e) {
-if (!panel || panel.style.display === 'none') return;
+if (!panel || panel.style.display === 'none' && !S.collapsed) return;
 const t = e.target;
 if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return;
 if (e.metaKey || e.ctrlKey || e.altKey) return;
-const k = e.key;
+const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
 let handled = true;
-if (k === ' ' || k === 'Spacebar') (S.speaking || S.waiting) ? stop() : playCur();
+if (S.collapsed) { // every other key is the page's
+if (hKey) open();
+else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
+else handled = false;
+}
+else if (hKey) collapse();
+else if (k === ' ' || k === 'Spacebar') (S.speaking || S.waiting) ? stop() : playCur();
 else if (k === 'ArrowRight') next();
 else if (k === 'ArrowLeft') prev();
 else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
@@ -1008,7 +1032,7 @@ const inDictation = dictating();
 return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
 hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
 'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
-'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування'].filter(Boolean).join(' · ');
+'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування', 'H — згорнути'].filter(Boolean).join(' · ');
 }
 function renderVoices() {
 if (!els.voice) return;
@@ -1057,14 +1081,14 @@ els.settingsBtn.classList.toggle('flr-on', S.section === 'settings');
 renderList();
 updateSentenceTr();
 applyLayout();
-const blur = hidesText() && panel.style.display !== 'none';
+const shown = panel.style.display !== 'none', blur = hidesText() && shown;
 S.sentences.forEach((s, i) => s.els.forEach(el => {
-el.classList.toggle('flr-cur', i === S.cur);
+el.classList.toggle('flr-cur', shown && i === S.cur); // closed or collapsed (a word saved meanwhile): nothing
 el.classList.toggle('flr-blur', blur && (i !== S.cur || textHidden()));
 }));
 const el = n && S.sentences[S.cur].els[0];
 const scrollOnce = S.follow; S.follow = false;
-if (el && (S.speaking || S.waiting || scrollOnce)) {
+if (el && shown && (S.speaking || S.waiting || scrollOnce)) {
 const r = el.getBoundingClientRect(), pr = panel.getBoundingClientRect(), vh = window.innerHeight;
 const under = S.layout && vh - pr.bottom > pr.top;
 const lo = under ? pr.bottom + 30 : 60, hi = under ? vh - 30 : S.layout ? pr.top - 30 : vh - panel.offsetHeight - 30;
@@ -1076,7 +1100,9 @@ if (!panel) buildUI();
 if (!S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
 if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
 if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
+S.collapsed = false; mini.style.display = 'none';
 panel.style.display = '';
+document.documentElement.classList.add('flr-reading'); // sentences look clickable only while they are
 if (launch) launch.style.display = 'none';
 if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
 update();
@@ -1090,8 +1116,17 @@ if (S.recording && S.rec) S.rec.stop();
 hidePop();
 hidePaste();
 if (panel) panel.style.display = 'none';
+S.collapsed = false; if (mini) mini.style.display = 'none';
+document.documentElement.classList.remove('flr-reading');
 S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
 if (launch) launch.style.display = '';
+}
+function collapse() {
+if (!panel || panel.style.display === 'none') return;
+close();
+S.collapsed = true;
+mini.style.display = '';
+if (launch) launch.style.display = 'none';
 }
 const MIN_W = 340, MIN_H = 180, MIN_TH = 44; // the smallest panel; the sentence area keeps at least two lines
 const clamp = (v, lo, hi) =>Math.min(hi, Math.max(lo, v)); // `hi` wins: the window is the hard limit
