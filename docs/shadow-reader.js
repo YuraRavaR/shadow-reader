@@ -4,7 +4,7 @@ const VERSION = '1.12.0';
 if (window.__flr) {
 if (window.__flr.version === VERSION) { window.__flr.open(); return; }
 try { window.__flr.close(); } catch (e) {}
-['flr-panel', 'flr-launch', 'flr-style', 'flr-pop'].forEach(id => document.querySelectorAll('#' + id).forEach(el => el.remove()));
+['flr-panel', 'flr-launch', 'flr-mini', 'flr-style', 'flr-pop'].forEach(id => document.querySelectorAll('#' + id).forEach(el => el.remove()));
 }
 const store = {
 get(k, d) { try { const v = localStorage.getItem('flr-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -761,8 +761,9 @@ els.listItems.innerHTML = list.length ? list.map((x, i) =>
 : '<div class="flr-li-c">Поки порожньо. Двічі клікни по слову в тексті → «➕ У список».</div>';
 }
 const CSS = `
-.flr-s{cursor:pointer;border-radius:4px;transition:background .15s;padding:1px 0}
-.flr-s:hover{background:rgba(255,214,0,.22)}
+.flr-s{border-radius:4px;transition:background .15s;padding:1px 0}
+.flr-reading .flr-s{cursor:pointer}
+.flr-reading .flr-s:hover{background:rgba(255,214,0,.22)}
 .flr-s.flr-cur{background:#ffe066;color:#111;box-shadow:0 0 0 2px #ffe066}
 .flr-s.flr-blur{color:transparent!important;text-shadow:0 0 9px rgba(128,128,128,.95)!important}
 .flr-s.flr-cur.flr-blur{text-shadow:0 0 9px rgba(0,0,0,.6)!important}
@@ -1099,6 +1100,7 @@ if (pageObserver) pageObserver.observe(document.documentElement, { childList: tr
 if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
 S.collapsed = false; mini.style.display = 'none';
 panel.style.display = '';
+document.documentElement.classList.add('flr-reading'); // sentences look clickable only while they are
 if (launch) launch.style.display = 'none';
 if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
 update();
@@ -1113,6 +1115,7 @@ hidePop();
 hidePaste();
 if (panel) panel.style.display = 'none';
 S.collapsed = false; if (mini) mini.style.display = 'none';
+document.documentElement.classList.remove('flr-reading');
 S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
 if (launch) launch.style.display = '';
 }

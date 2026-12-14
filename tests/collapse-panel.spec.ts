@@ -108,4 +108,21 @@ test.describe('Collapsed panel: only word translation', () => {
     await expect(page.locator('[data-fixture-editor]')).toHaveCount(0);
     expect(await reader.spoken()).toEqual([]);
   });
+
+  test('collapsed or closed, sentences don\'t look clickable: no highlight under the mouse, no hand cursor', async ({ reader, page }) => {
+    await reader.open('blog');
+    await reader.runBookmarklet();
+    const look = async () => {
+      await reader.sentence(2).hover();
+      await page.waitForTimeout(200); // past the background transition
+      return reader.sentence(2).evaluate(el => [getComputedStyle(el).cursor, getComputedStyle(el).backgroundColor]);
+    };
+    expect(await look()).toEqual(['pointer', 'rgba(255, 214, 0, 0.22)']);
+    await page.keyboard.press('h');
+    expect(await look()).toEqual(['auto', 'rgba(0, 0, 0, 0)']);
+    await page.keyboard.press('h');
+    expect(await look()).toEqual(['pointer', 'rgba(255, 214, 0, 0.22)']);
+    await page.locator('#flr-panel .flr-x').click();
+    expect(await look()).toEqual(['auto', 'rgba(0, 0, 0, 0)']);
+  });
 });
