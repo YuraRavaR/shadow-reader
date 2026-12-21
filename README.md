@@ -152,7 +152,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 
 ## Roadmap
 
-Planned ideas — pronunciation check, IPA with real recordings, "no text" mode, dictation, progress and more — are in [ROADMAP.md](ROADMAP.md).
+Planned ideas — a pronunciation check, long sentences split at commas, saved words highlighted on other pages and more — are in [ROADMAP.md](ROADMAP.md).
 
 ## Development
 
