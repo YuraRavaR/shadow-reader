@@ -44,10 +44,12 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
 - **«Диктант»** — the article is blurred as in «Без тексту»; the sentence plays and a field appears in the panel with the
   cursor in it. Type what you heard and press `Enter` to see a word-by-word comparison: correct words in green, missing
   words in grey and struck through, extra words in red, misspelled words in red with the correct word next to them
-  (a wrong word in place of a right one counts as one misspelling). The original sentence is shown under the result and
-  revealed on the page; a second `Enter` plays the next sentence with an empty field. In the field `Tab` plays the
-  sentence again and `Esc` leaves it so the usual shortcuts work (a click on a sentence plays it and puts the cursor back
-  in the field; the arrows don't); while you type they don't fire. 👁 / `V` means "I give up":
+  (a wrong word in place of a right one counts as one misspelling). Click a missing or misspelled word to translate it
+  (a misspelled one in its correct form) and save it with «➕ У список»; after that the cursor is back in the field. The
+  original sentence is shown under the result and revealed on the page; a second `Enter` plays the next sentence with an
+  empty field. In the field `Tab` plays the sentence again and `Esc` leaves it so the usual shortcuts work (a click on a
+  sentence plays it and puts the cursor back in the field; the arrows don't); while you type they don't fire. 👁 / `V`
+  means "I give up":
   it checks whatever you typed (even nothing) and shows the original. The comparison ignores case and punctuation (a dash or hyphen separates words) and treats
   straight and curly apostrophes and quotes as the same; numbers are compared as written ("5" is not "five").
   Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
@@ -85,10 +87,10 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
   field's sentence; password fields are never read or translated.
   Words in the panel translate too: the sentence the panel shows (also text read «З буфера», which isn't on the page)
-  and, in «Диктант», the original under the result. The popup opens above the panel (below it when the panel is at the
-  top of the window), and a word saved from there gets the current sentence as its context. Nothing to translate while
-  «Без тексту» hides the sentence; the sentence translation, the «Диктант» result line and the panel's fields don't
-  open the popup.
+  and, in «Диктант», the original under the result; in the result itself, one click on a missing or misspelled word. The
+  popup opens above the panel (below it when the panel is at the top of the window), and a word saved from there gets
+  the current sentence as its context. Nothing to translate while «Без тексту» hides the sentence; the sentence
+  translation, the other words of the «Диктант» result and the panel's fields don't open the popup.
 - **Text from the clipboard** (📋 «З буфера» / `C`) — for text the app can't see on the page, such as a test case in a
   Jira app, which is another site's iframe: copy it there (`Ctrl+C`) and press «З буфера». The copied text replaces the
   current one and is read sentence by sentence from the start, in its own language (see Voices); «T», «Без тексту»
@@ -189,7 +191,7 @@ later gets the keys as usual.
 | `C` | read the copied text («З буфера») |
 | `H` | collapse the panel to translation only / expand it again |
 | `O` | settings («Налаштування»): mode, voice, speed, pause |
-| `Esc` / `Esc Esc` | stop / close the panel; closes the translation popup or «Налаштування» first; in the «Диктант» field `Esc` leaves the field |
+| `Esc` / `Esc Esc` | stop / close the panel; closes the translation popup or «Налаштування» first; in the «Диктант» field `Esc` closes the popup, then leaves the field |
 
 ## Roadmap
 
