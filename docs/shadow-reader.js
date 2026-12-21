@@ -40,12 +40,13 @@ const savedMode = store.get('mode', 'reading');
 const address = () => location.origin + location.pathname;
 const posKey = () => 'pos:' + location.pathname;
 const S = {
-sentences: [],      // {text, els: [span, ...]}
+sentences: [],      // the steps of the text: {text, els: [span, ...], whole}, whole sentences or their parts (see setSteps)
 cur: store.get(posKey(), 0),
 posKey: posKey(),   // where the position of the text being read is saved: under its page's address
 rate: store.get('rate', 0.9),
 auto: store.get('auto', false),
 slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
+split: store.get('split', false), // «Ділити довгі речення»: a long sentence is several steps, one for each part
 mute: store.get('mute', false), // «Без голосу»: moving to a sentence doesn't speak it (ignored in «Диктант», see silent)
 pause: store.get('pause', 1.5),
 lang: pageLang(),   // the language of the text being read, decided once for the whole text (see detectLang)
@@ -59,7 +60,7 @@ timer: null,
 url: null,
 recording: false, recUrl: null, // «Записати себе»: the microphone is on; the last recording (see toggleRec)
 mine: null,         // «Мій запис»: the Audio playing it, null when it isn't
-showTr: store.get('showTr', false), trFor: -1, // T; the sentence whose translation is shown or asked for
+showTr: store.get('showTr', false), trFor: -1, // T; the whole sentence (its index) whose translation is shown or asked for
 trFailed: false,    // …and couldn't be fetched: tried again when the sentence is played or moved to (see select)
 layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
 section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
@@ -123,6 +124,80 @@ return /(?:[!?…]|\.\.\.)["'”’»]$/.test(prev) && /\.$/.test(piece) && piec
 }
 function splitSentences(text) {
 return sentenceRanges(text).map(r => sentenceText(text.slice(r.s, r.e)));
+}
+const LONG = 120, MIN_WORDS = 4; // characters a sentence is spoken with; words (not lone dashes) in every part
+const CUT = /(?:[,;:–—]|(?<= )-(?= ))["'”’»“«]*\0* +(?=.)/g;
+function partStarts(raw) {
+if (sentenceText(raw).length <= LONG) return [0];
+const flat = raw.replace(/\s/g, ' ').replace(NOTE_MARKER, m => '\0'.repeat(m.length));
+const at = [0, ...Array.from(flat.matchAll(CUT), m => m.index + m[0].length), raw.length];
+const len = [0], count = [0];
+for (let i = 1; i < at.length; i++) {
+const t = sentenceText(raw.slice(at[i - 1], at[i]));
+len.push(len[i - 1] + t.length + 1);
+count.push(count[i - 1] + t.split(' ').filter(w => /[\p{L}\p{N}]/u.test(w)).length);
+}
+const best = [{ cost: [0, 0, 0] }];
+const cheaper = (a, b) => { const k = a.findIndex((v, i) => v !== b[i]); return k >= 0 && a[k] < b[k]; };
+for (let j = 1; j < at.length; j++) for (let i = 0; i < j; i++) {
+if (!best[i] || count[j] - count[i] < MIN_WORDS) continue;
+const l = len[j] - len[i] - 1, [over, n, sq] = best[i].cost;
+const cost = [over + Math.max(0, l - LONG), n + 1, sq + l * l];
+if (!best[j] || cheaper(cost, best[j].cost)) best[j] = { cost, from: i };
+}
+const starts = [];
+for (let j = at.length - 1; j > 0; j = best[j].from) {
+if (!best[j]) return [0]; // fewer than MIN_WORDS words in all
+starts.unshift(at[best[j].from]);
+}
+return starts;
+}
+const rawText = els => els.map(e => ('br' in e.dataset ? LINE : '') + e.textContent).join('');
+function setPieces(el, pieces) {
+if (pieces.length < 2) {
+if (el.className === 'flr-whole') { el.className = 'flr-s'; el.textContent = el.textContent; }
+return [el];
+}
+const now = Array.from(el.children);
+if (el.className === 'flr-whole' && now.length === pieces.length && now.every((c, i) => c.textContent === pieces[i])) return now;
+const spans = pieces.map(t => { const span = document.createElement('span'); span.className = 'flr-s'; span.textContent = t; return span; });
+el.className = 'flr-whole';
+delete el.dataset.i;
+el.replaceChildren(...spans);
+return spans;
+}
+function stepsOf(whole) {
+const raw = whole.els.length ? rawText(whole.els) : whole.text;
+const starts = S.split ? partStarts(raw) : [0], ends = [...starts.slice(1), raw.length];
+if (starts.length < 2) {
+whole.els.forEach(el => setPieces(el, [el.textContent]));
+return [{ text: whole.text, els: whole.els, whole }];
+}
+const steps = starts.map((s, p) => ({ text: sentenceText(raw.slice(s, ends[p])), els: [], whole }));
+let pos = 0;
+whole.els.forEach(el => {
+const text = el.textContent, from = pos + ('br' in el.dataset ? LINE.length : 0), to = pos = from + text.length;
+const within = steps.filter((_, p) => starts[p] < to && ends[p] > from);
+const cuts = starts.filter(s => s > from && s < to);
+const spans = setPieces(el, [from, ...cuts].map((s, k) => text.slice(s - from, (k < cuts.length ? cuts[k] : to) - from)));
+within.forEach((step, k) => step.els.push(spans[k]));
+});
+return steps;
+}
+function setSteps(wholes, cur) {
+wholes.forEach((w, i) => { w.i = i; });
+S.sentences = wholes.flatMap(stepsOf);
+S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
+S.cur = Math.max(0, S.sentences.findIndex(s => s.whole.i === cur));
+}
+function toggleSplit() {
+S.split = !S.split; store.set('split', S.split);
+silence();
+S.note = '';
+if (S.sentences.length) setSteps([...new Set(S.sentences.map(s => s.whole))], S.sentences[S.cur].whole.i);
+resetSentence();
+update();
+if (dictating()) els.input.focus();
 }
 const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
 const MARKED = '[data-flr-block]'; // any other element that holds text of its own (see wideBlocks)
@@ -315,11 +390,11 @@ const ownString = b => ownText(b).map(p => p.data || '').join('');
 function wrapBlock(block) {
 if (block.dataset.flrDone) { // already wrapped earlier: collect existing spans
 const map = new Map();
-block.querySelectorAll('.flr-s').forEach(el => {
+block.querySelectorAll('.flr-s[data-k],.flr-whole').forEach(el => {
 if (el.closest(BLOCKS + ',' + MARKED) !== block) return;
 const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
 });
-map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => ('br' in e.dataset ? LINE : '') + e.textContent).join('')), els }));
+map.forEach(els => S.sentences.push({ text: sentenceText(rawText(els)), els }));
 if (map.size) return; // none left: the page rendered the block's text again, so it is wrapped anew
 }
 let raw = '', line = 0, from = 0; const nodes = [], starts = [], afterBreak = new Set(), ranges = [];
@@ -409,9 +484,8 @@ S.wide = blocks.some(b => b.matches(MARKED));
 if (S.wide) S.sentences.sort((a, b) => follows(a.els[0], b.els[0]) ? -1 : 1);
 } finally { scan = null; }
 }
-S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
+setSteps(S.sentences, S.cur < S.sentences.length ? S.cur : 0);
 detectLang();
-if (S.cur >= S.sentences.length) S.cur = 0;
 S.url = address();
 S.posKey = posKey();
 }
@@ -422,7 +496,7 @@ readAgain(useSelection);
 function readAgain(useSelection) {
 clearTimeout(rescanTimer); rescanTimer = 0;
 S.seeking = false;
-S.cur = store.get(posKey(), 0);
+S.cur = store.get(posKey(), 0); // the whole sentence's index, until prepare() makes the steps
 resetSentence();
 prepare(useSelection);
 }
@@ -518,7 +592,7 @@ if (i !== S.cur) resetSentence();
 S.cur = i;
 S.note = '';
 if (S.trFailed) S.trFor = -1; // the next update() asks again, once
-if (!S.clip) store.set(S.posKey, i); // never under another page's address
+if (!S.clip) store.set(S.posKey, S.sentences[i].whole.i); // never under another page's address
 return i;
 }
 const END_NOTE = 'Кінець тексту';
@@ -637,10 +711,10 @@ if (!/\p{L}/u.test(text || '')) { S.note = 'У буфері немає текс�
 stop();
 unhighlight();
 settle();
-S.sentences = textSentences(text);
+setSteps(textSentences(text), 0);
 detectLang();
 seenSelection = selectionToRead(); // e.g. the text on the page that was copied
-S.clip = true; S.picked = false; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
+S.clip = true; S.picked = false; S.url = address(); S.trFor = -1; S.note = '';
 resetSentence();
 hidePaste();
 update();
@@ -827,7 +901,7 @@ const raw = fs ? fs.text : sel ? sel.toString() : '';
 const text = raw.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 if (!text || text.length > 300 || !/\p{L}/u.test(text)) { hidePop(); return; }
 if (fs) showPop(text, fs.el.getBoundingClientRect(), fieldContext(fs.el));
-else showPop(text, range.getBoundingClientRect(), fromPanel ? cap(S.sentences[S.cur].text) : contextOf(sel));
+else showPop(text, range.getBoundingClientRect(), fromPanel ? cap(S.sentences[S.cur].whole.text) : contextOf(sel));
 }, 10);
 }
 function initTranslator() {
@@ -840,11 +914,13 @@ function updateSentenceTr() {
 if (!els.tr) return;
 const show = S.showTr && S.sentences.length && !textHidden();
 els.tr.style.display = show ? '' : 'none';
-if (!show || S.trFor === S.cur) return;
+if (!show) return;
+const { whole } = S.sentences[S.cur]; // of a part: the sentence it belongs to
+if (S.trFor === whole.i) return;
 const my = ++trReq;
-S.trFor = S.cur; S.trFailed = false;
+S.trFor = whole.i; S.trFailed = false;
 els.tr.textContent = '…';
-translate(S.sentences[S.cur].text, S.lang)
+translate(whole.text, S.lang)
 .then(r => { if (my === trReq) els.tr.textContent = r.main; })
 .catch(e => { if (my === trReq) { S.trFailed = true; els.tr.textContent = 'Не вдалося перекласти (' + e.message + ').'; } });
 }
@@ -872,7 +948,7 @@ const el = n.nodeType === 1 ? n : n.parentElement; if (!el) return '';
 const s = el.closest('.flr-s');
 const k = s && S.sentences[+s.dataset.i];
 const known = k && k.els.includes(s) ? k : null; // not when the text came from the clipboard
-return cap(known ? known.text : (el.closest(BLOCKS + ',td,div,' + MARKED) || el).textContent);
+return cap(known ? known.whole.text : (el.closest(BLOCKS + ',td,div,' + MARKED) || el).textContent);
 }
 function fieldContext(f) {
 const v = f.value, r = sentenceRanges(v).find(r => r.e > f.selectionStart);
@@ -941,6 +1017,7 @@ els.listItems.innerHTML = list.length ? list.map((x, i) =>
 }
 const CSS = `
 .flr-s{border-radius:4px;transition:background .15s;padding:1px 0}
+.flr-whole{padding:1px 0}
 .flr-reading .flr-s{cursor:pointer}
 .flr-reading .flr-s:hover{background:rgba(255,214,0,.22)}
 .flr-s.flr-cur{background:#ffe066;color:#111;box-shadow:0 0 0 2px #ffe066}
@@ -1066,6 +1143,7 @@ panel.innerHTML = `
 <label>Голос <select data-a="voice"></select></label>
 <label>Швидкість <input type="range" data-a="rate" min="0.5" max="1.3" step="0.05"><span class="flr-rate"></span></label>
 <label title="Скільки часу лишати на повторення в авто-режимі (× довжина речення)">Пауза <input type="range" data-a="pause" min="1" max="3" step="0.25"><span class="flr-pause"></span></label>
+<button data-a="split" role="switch" title="Речення, довші за ${LONG} символів, читати частинами: після ком, крапок з комою, двокрапок і тире">Ділити довгі речення</button>
 </div></div>
 <div class="flr-list" style="display:none">
 <div class="flr-row"><button data-a="copy" class="flr-main">📋 Копіювати для AI</button><button data-a="clear">🗑 Очистити</button></div>
@@ -1095,7 +1173,8 @@ note: panel.querySelector('.flr-note'), paste: panel.querySelector('.flr-paste')
 keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
 result: panel.querySelector('.flr-result'), orig: panel.querySelector('.flr-orig'), check: panel.querySelector('.flr-check'),
 rate: panel.querySelector('[data-a=rate]'), rateV: panel.querySelector('.flr-rate'),
-pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause')
+pause: panel.querySelector('[data-a=pause]'), pauseV: panel.querySelector('.flr-pause'),
+split: panel.querySelector('[data-a=split]')
 };
 els.rate.value = S.rate; els.pause.value = S.pause; els.mode.value = S.mode;
 panel.addEventListener('click', e => {
@@ -1103,7 +1182,7 @@ const b = e.target.closest('button'); if (!b) return;
 if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
 if (b.classList.contains('flr-x')) return close();
 if (b.classList.contains('flr-min')) return collapse();
-({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
+({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, split: toggleSplit, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
 b.blur();
 });
 els.input.addEventListener('keydown', e => {
@@ -1250,6 +1329,8 @@ if (playing()) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '�
 els.auto.classList.toggle('flr-on', S.auto && !autoOff());
 els.auto.disabled = autoOff();
 els.slow.classList.toggle('flr-on', S.slowFirst);
+els.split.classList.toggle('flr-on', S.split);
+els.split.setAttribute('aria-checked', S.split);
 els.mute.classList.toggle('flr-on', silent());
 els.mute.disabled = dictating();
 els.rec.classList.toggle('flr-rec', S.recording);

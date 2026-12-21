@@ -57,13 +57,15 @@ export const URLS = {
   comments: 'https://forum.example.com/item?id=1',
   /** An article whose paragraphs, menu, captions and footer are all plain `div`s. */
   divs: 'https://magazine.example.com/the-night-train',
+  /** Sentences around and over 120 characters: with a link, bold text, a footnote marker, line breaks, numbers, dashes, quotes. */
+  long: 'https://longreads.example.com/the-last-train',
   /** A Ukrainian article on a page marked `lang="uk"`, with one English name in it. */
   ukrainian: 'https://magazine.example.com.ua/nichnyi-potiah',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html', transcript: 'transcript.html', essay: 'essay.html', comments: 'comments.html', divs: 'divs.html', ukrainian: 'ukrainian.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html', transcript: 'transcript.html', essay: 'essay.html', comments: 'comments.html', divs: 'divs.html', long: 'long-sentences.html', ukrainian: 'ukrainian.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 

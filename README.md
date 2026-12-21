@@ -23,10 +23,16 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   sentence; a double line break starts a new paragraph.
   On the last sentence, `→` / ⏭ (and the second `Enter` in «Диктант») play nothing and the panel says «Кінець тексту»;
   auto-pause shows the same note when it has read the last sentence. Moving back clears it.
+- **Long sentences in parts** — «Ділити довгі речення» in «Налаштування» (off by default, green when on, remembered for the site) splits a
+  sentence longer than 120 characters after a comma, semicolon, colon or dash, into parts of at least 4 words: as few and as
+  even as its punctuation allows, and no longer than 120 characters where possible. Each part is a step of its own for the
+  arrows, clicks, the counter, the highlight, playback and every mode; «Диктант» checks only the part that was played. `T`
+  still translates the whole sentence, and a saved word gets the whole sentence as its context. Turning it on or off stops
+  playback and continues from the start of the same sentence. Works for the page, a selection and «З буфера».
 - **Practice modes** — the «Режим» select in «Налаштування»: «Читання» (read along, the default), «Без тексту»
   (listen and repeat by ear) or «Диктант» (write down what you heard). The choice is remembered like your voice and speed,
   and the panel's top row always shows the current mode next to the sentence counter, e.g. `Речення 3 / 12 · «Диктант»`.
-- **Settings** (⚙ «Налаштування» / `O`) — the mode, voice, speed and pause controls live in a section inside the panel,
+- **Settings** (⚙ «Налаштування» / `O`) — the mode, voice, speed and pause controls and «Ділити довгі речення» live in a section inside the panel,
   opened and closed with ⚙ (the last button of the main row, green while open) or `O`. The panel starts with it closed,
   so it stays short on busy pages. The section stays open while you change values; a new voice or speed replays the
   sentence. It and «Мої слова» take turns: opening one closes the other. `Esc` closes it first, before it stops playback.
