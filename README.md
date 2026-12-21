@@ -19,6 +19,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   Footnote markers such as Wikipedia's `[1]` or `[13][14]`, right after a word or a period, stay with the sentence
   they follow and are highlighted with it, but aren't spoken, translated or checked in «Диктант»; a click on one still
   follows its link. The same goes for markers in text read «З буфера».
+  A line break inside a paragraph (a speaker's name above the line in a transcript) separates words without ending the
+  sentence; a double line break starts a new paragraph.
   On the last sentence, `→` / ⏭ (and the second `Enter` in «Диктант») play nothing and the panel says «Кінець тексту»;
   auto-pause shows the same note when it has read the last sentence. Moving back clears it.
 - **Practice modes** — the «Режим» select in «Налаштування»: «Читання» (read along, the default), «Без тексту»
@@ -74,6 +76,10 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   work as usual, nothing is highlighted on the page, and the article's saved position is kept. It stays until the next
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
+- **A selection** — select more than a few words on the page and press the bookmarklet, with the panel open, closed or
+  collapsed: only the selection is read, from its first sentence. Like copied text it isn't highlighted on the page,
+  the article's saved position is kept, and it stays until another selection, «З буфера» or a new address (or a reload).
+  Pressing the bookmarklet again with the same selection doesn't restart it. The panel's own text is never read this way.
 - **My words** (`L`) — save words with the sentence they came from and copy the list as a ready prompt for an AI chat.
   With Tampermonkey it is one list for every site; the bookmarklet keeps a separate list on each site (the page's own
   storage), and «Мої слова» says so: «Список лише цього сайту (jira.example.com): на інших сайтах — свої».
@@ -82,7 +88,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   or blurred. A double-click on a word or a selected phrase still opens the translation popup, and «➕ У список» saves the
   word with its sentence. A click on a sentence doesn't move to it (on a Jira issue it still doesn't open the editor), and
   every key except `H` (expand) and `Esc` (close the popup) is the page's again. «🎧 Розгорнути», `H` or the bookmarklet
-  bring the panel back on the same sentence; ✕ on the chip closes the app. The panel always opens expanded.
+  bring the panel back on the same sentence, whatever is selected; only the bookmarklet reads a new selection instead.
+  ✕ on the chip closes the app. The panel always opens expanded.
 - **Resize and move the panel** — drag any edge or corner to resize it (the cursor changes near them; at least
   340×180px) and drag its top row to move it. A taller panel shows more of a long sentence; «Налаштування», «Мої слова»
   and the «Диктант» field add their height on top, growing the panel upwards from its bottom edge. The panel always
@@ -97,6 +104,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   a few other languages, e.g. «Примітки», «Див. також»); a section such as "Notes" followed by more of the article is
   still read. On a Fabulang story the reading starts at the story's first
   paragraph, after the site's instructions, and stops before the quiz.
+  On a page without ordinary paragraphs (an old essay or a comment page in a layout table, an article made of `div`s)
+  the text is looked for in any element, without menus, footers and data tables.
 - **Follows the page** — when the page puts new text in place of the old one while the panel is open (another article in a
   single-page app, the browser's Back, another issue in Jira), the panel moves to it by itself: speech stops, the new
   text is read sentence by sentence from the position saved for its address (sentence 1 if none), and the old page's

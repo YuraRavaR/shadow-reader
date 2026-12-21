@@ -80,7 +80,9 @@
     showTr: store.get('showTr', false), trFor: -1,
     layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
     section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
-    clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
+    clip: false,        // the text isn't the page's own: from the clipboard («З буфера») or a selection; its position isn't saved
+    picked: false,      // …it is a selection
+    wide: false,        // found by the wider search (wideBlocks) and not started yet: ordinary paragraphs may still come
     seeking: false,     // the text read so far left the page; the new one is read once the page stops changing
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
@@ -159,9 +161,10 @@
 
   // ---------- find the main text on any page ----------
   const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
+  const MARKED = '[data-flr-block]'; // any other element that holds text of its own (see wideBlocks)
+  const OWN_UI = '#flr-panel,#flr-pop,#flr-launch,#flr-mini';
   const EXCL = 'nav,aside,form,pre,button,select,textarea,script,style,noscript,svg,math,table,header,footer,' +
-    '[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' +
-    '#flr-panel,#flr-pop,#flr-launch,#flr-mini';
+    '[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' + OWN_UI;
   const visible = el => el.getClientRects().length > 0;
   const linkDensity = el => {
     const t = el.textContent.trim().length || 1;
@@ -207,7 +210,7 @@
 
   // Text laid out on the page but out of sight: placed off the page (position: absolute; left: -9999px), clipped to
   // nothing or squeezed into a pixel (text for screen readers only). The answers are kept during one scan of the page.
-  let scan = null; // {hidden: Map element → boolean, text: Map block → its text nodes} while the page is being read
+  let scan = null; // {hidden: Map element → boolean, text: Map block → ownText, data: Map table → boolean} while the page is being read
   function unseen(el) {
     if (scan && scan.hidden.has(el)) return scan.hidden.get(el);
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -259,8 +262,17 @@
       return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReading(b, root);
     });
   }
-  // The blocks of the article, in page order. Only reads the page (layout included); the caller wraps them afterwards.
+  // The blocks of the article, in page order. Only reads the page (layout included; the wider search also marks blocks);
+  // the caller wraps them afterwards.
   function findBlocks() {
+    const blocks = ordinaryBlocks();
+    if (IS_FABULANG || document.querySelector(JIRA_DESC) || blocks.some(b => !/^H\d$/.test(b.tagName))) return blocks;
+    const wide = wideBlocks(); // no text, or headings only
+    if (!wide.length) return blocks;
+    const title = blocks.find(b => b.tagName === 'H1' && follows(b, wide[0]));
+    return title && !wide.includes(title) ? [title, ...wide] : wide;
+  }
+  function ordinaryBlocks() {
     if (document.querySelector(JIRA_DESC)) return jiraBlocks();
     const container = findContainer();
     const article = b => !excluded(b, container) && !besideArticle(b, container) && worthReading(b, container);
@@ -278,46 +290,113 @@
       return article(b);
     });
   }
+  // The fallback for a page without ordinary paragraphs: its text may stand in a layout table and in any element (<div>,
+  // <td>, <body>). Every element that holds text of its own is marked, so that it counts as a block from now on.
+  const WIDE_EXCL = EXCL.split(',').filter(s => s !== 'table').join(',');
+  const COPYRIGHT = /^\s*(©|\(c\)|copyright\b)/i; // a page's footer, whatever element it is in
+  function wideBlocks() {
+    const units = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const n = w.currentNode;
+      if (!n.data.trim() || n.parentElement.closest(OWN_UI)) continue;
+      let el = n.parentElement.closest(BLOCKS);
+      if (!el) {
+        for (el = n.parentElement; el !== document.body && inline(el);) el = el.parentElement;
+        el.dataset.flrBlock = '';
+      }
+      units.add(el);
+    }
+    const readable = (b, root) => !excluded(b, root, WIDE_EXCL) && !inDataTable(b) && worthReading(b, root) && ownLinkShare(b) <= 0.6 &&
+      !COPYRIGHT.test(ownString(b));
+    // how much text every element holds, counting only what looks like prose
+    const size = new Map();
+    units.forEach(b => {
+      const len = ownLength(b);
+      if (len < 40 || !readable(b, document.body)) return;
+      for (let e = b; e && e !== document.documentElement; e = e.parentElement) size.set(e, (size.get(e) || 0) + len);
+    });
+    if (!size.size) return [];
+    // the smallest element that holds nearly all of it: one long text, or all the comments of a page
+    let root = document.body;
+    for (let e = root; e;) { root = e; e = Array.from(e.children).find(c => (size.get(c) || 0) >= 0.8 * size.get(root)); }
+    root = root.closest('article,main,[role=main]') || root;
+    const article = b => root.contains(b) && readable(b, root) && !besideArticle(b, root);
+    const blocks = Array.from(units).filter(article);
+    const end = endMatter(blocks.filter(b => /^H[23]$/.test(b.tagName)));
+    return end ? blocks.filter(b => follows(b, end)) : blocks;
+  }
+  const display = el => getComputedStyle(el).display;
+  const inline = el => /^(inline|ruby|contents)/.test(display(el));
+  const ownLength = (b, sel) => ownText(b).reduce((s, p) => s + (p.data && (!sel || p.parentElement.closest(sel)) ? p.data.trim().length : 0), 0);
+  const ownLinkShare = b => ownLength(b, 'a') / (ownLength(b) || 1);
+  // a table of facts rather than one that lays out the page: it has header cells or a caption, or at least two rows with
+  // text in several cells, none of them long
+  function dataTable(t) {
+    const text = c => c.textContent.trim();
+    const own = sel => Array.from(t.querySelectorAll(sel)).some(e => e.closest('table') === t);
+    if (/^(presentation|none)$/.test(t.getAttribute('role'))) return false;
+    if (own('th,caption,thead')) return true;
+    if (t.querySelector('table')) return false;
+    const rows = Array.from(t.rows).map(r => Array.from(r.cells).filter(c => /[\p{L}\p{N}]/u.test(text(c)))).filter(cells => cells.length > 1);
+    return rows.length > 1 && !rows.some(cells => cells.some(c => text(c).length > 300));
+  }
+  function inDataTable(b) {
+    for (let t = b.closest('table'); t; t = t.parentElement.closest('table')) {
+      if (!scan.data.has(t)) scan.data.set(t, dataTable(t));
+      if (scan.data.get(t)) return true;
+    }
+    return false;
+  }
   // a block worth reading: shown, with letters of its own, not a list of links; `root`: the part of the page read
   function worthReading(b, root) {
     if (!visible(b) || unseenBelow(b, root)) return false;
-    const t = ownText(b).nodes.map(n => n.data).join('');
-    if (!/[\p{L}]/u.test(t)) return false;
+    if (!/[\p{L}]/u.test(ownString(b))) return false;
     if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
     return true;
   }
-  // text nodes that belong to this block (not to a nested block like a sub-list item), without text out of sight
+  // the text nodes that belong to this block (not to a nested block like a sub-list item), without text out of sight, and
+  // between them LINE for every line break (<br>) and, in a marked block, PARAGRAPH for everything shown that isn't inline
+  const LINE = '\n', PARAGRAPH = '\n\n';
   function ownText(block) {
-    if (scan && scan.text.has(block)) return { nodes: scan.text.get(block) };
-    const nodes = [];
-    const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+    if (scan && scan.text.has(block)) return scan.text.get(block);
+    const parts = [], marked = block.matches(MARKED);
+    const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
       acceptNode: n => {
+        if (n.nodeType === 1 && n.tagName !== 'BR' && !(marked && !inline(n) && display(n) !== 'none')) return NodeFilter.FILTER_SKIP;
         const pe = n.parentElement;
-        if (!pe || pe.closest(BLOCKS) !== block) return NodeFilter.FILTER_REJECT;
-        if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true]')) return NodeFilter.FILTER_REJECT;
+        if (!pe || pe.closest(BLOCKS + ',' + MARKED) !== block) return NodeFilter.FILTER_REJECT;
+        if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true],' + OWN_UI)) return NodeFilter.FILTER_REJECT;
         if (unseenBelow(pe, block)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
-    while (w.nextNode()) nodes.push(w.currentNode);
-    if (scan) scan.text.set(block, nodes);
-    return { nodes };
+    while (w.nextNode()) { const n = w.currentNode; parts.push(n.nodeType === 3 ? n : n.tagName === 'BR' ? LINE : PARAGRAPH); }
+    if (scan) scan.text.set(block, parts);
+    return parts;
   }
+  const ownString = b => ownText(b).map(p => p.data || '').join('');
   // wrap each sentence's text in <span class="flr-s"> pieces without touching links/formatting
   function wrapBlock(block) {
     if (block.dataset.flrDone) { // already wrapped earlier: collect existing spans
       const map = new Map();
       block.querySelectorAll('.flr-s').forEach(el => {
-        if (el.closest(BLOCKS) !== block) return;
+        if (el.closest(BLOCKS + ',' + MARKED) !== block) return;
         const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
       });
-      map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => e.textContent).join('')), els }));
+      map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => ('br' in e.dataset ? LINE : '') + e.textContent).join('')), els }));
       if (map.size) return; // none left: the page rendered the block's text again, so it is wrapped anew
     }
-    const { nodes } = ownText(block);
-    let raw = ''; const starts = [];
-    nodes.forEach(n => { starts.push(raw.length); raw += n.data; });
-    const ranges = sentenceRanges(raw);
+    // a line break counts as a space between words; two in a row end the paragraph, and with it the sentence
+    let raw = '', line = 0, from = 0; const nodes = [], starts = [], afterBreak = new Set(), ranges = [];
+    const endParagraph = () => { sentenceRanges(raw.slice(from)).forEach(r => ranges.push({ s: from + r.s, e: from + r.e })); from = raw.length; };
+    ownText(block).forEach(p => {
+      if (p.data !== undefined) { nodes.push(p); starts.push(raw.length); raw += p.data; return; }
+      if (p === PARAGRAPH || !raw.slice(line).trim()) endParagraph(); // nothing since the last break
+      raw += LINE; line = raw.length;
+      afterBreak.add(line);
+    });
+    endParagraph();
     if (!ranges.length) return;
     const base = S.sentences.length;
     ranges.forEach(r => S.sentences.push({ text: sentenceText(raw.slice(r.s, r.e)), els: [] }));
@@ -333,6 +412,7 @@
         const span = document.createElement('span');
         span.className = 'flr-s';
         span.dataset.k = ri;
+        if (afterBreak.has(s)) span.dataset.br = ''; // the space before it isn't in any span: kept for the next reading
         span.textContent = raw.slice(s, e);
         frag.appendChild(span);
         S.sentences[base + ri].els.push(span);
@@ -366,21 +446,50 @@
   function selectedText() {
     const fs = fieldSelection();
     if (fs) return fs.text;
-    return (window.getSelection && window.getSelection().toString()) || '';
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount) return '';
+    const range = sel.getRangeAt(0), start = range.startContainer;
+    if ((start.nodeType === 1 ? start : start.parentElement || document.body).closest(OWN_UI)) return '';
+    // a selection of the whole page, or one that ends in the panel: without the app's own text. toString() leaves out
+    // what isn't shown, so that is hidden for a moment (nothing is painted meanwhile)
+    const own = Array.from(document.querySelectorAll(OWN_UI)).filter(el => range.intersectsNode(el));
+    const shown = own.map(el => el.style.display);
+    own.forEach(el => { el.style.display = 'none'; });
+    const text = sel.toString();
+    own.forEach((el, i) => { el.style.display = shown[i]; });
+    return text;
   }
+  // the selection to read instead of the page: more than a few words; '' if there is none
+  function selectionToRead() {
+    const t = selectedText().trim();
+    return t.length > 30 && /[\p{L}\p{N}]/u.test(t) ? t : '';
+  }
+  // the selection there was when the current text was taken: only another one is new (see open)
+  let seenSelection = '';
 
-  // useSelection: a selection of more than a few words is read instead of the page (when the panel opens)
+  function unhighlight() { S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur'))); }
+
+  // useSelection: a selection is read instead of the page (when the panel opens)
   function prepare(useSelection) {
+    unhighlight();
     S.sentences = [];
-    S.clip = false; S.note = ''; S.trFor = -1;
-    const sel = useSelection ? selectedText().trim() : '';
-    if (sel.length > 30) {
-      // read only the selected text
+    S.note = ''; S.trFor = -1;
+    const sel = seenSelection = useSelection ? selectionToRead() : '';
+    S.clip = S.picked = !!sel;
+    S.wide = false;
+    if (sel) {
       S.sentences = textSentences(sel);
+      S.cur = 0;
     } else {
       // the page is read (styles, layout) before any block is wrapped, so wrapping doesn't make the browser lay it out again
-      scan = { hidden: new Map(), text: new Map() };
-      try { findBlocks().forEach(wrapBlock); } finally { scan = null; }
+      scan = { hidden: new Map(), text: new Map(), data: new Map() };
+      try {
+        const blocks = findBlocks();
+        blocks.forEach(wrapBlock);
+        // a marked block goes on after the blocks inside it: its sentences are put in page order
+        S.wide = blocks.some(b => b.matches(MARKED));
+        if (S.wide) S.sentences.sort((a, b) => follows(a.els[0], b.els[0]) ? -1 : 1);
+      } finally { scan = null; }
     }
     S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
     if (S.cur >= S.sentences.length) S.cur = 0;
@@ -422,7 +531,7 @@
     return S.seeking;
   }
   function loseText() {
-    S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+    unhighlight();
     S.sentences = [];
     S.seeking = true;
     S.note = ''; // e.g. «Кінець тексту» of the text that is gone
@@ -435,9 +544,15 @@
     // nothing is playing (the speech stopped with the text, or there was no text): a word said from the popup goes on
     rescanTimer = setTimeout(() => { readAgain(false); update(); }, Math.min(QUIET, rescanFrom + MAX_WAIT - now));
   }
+  // the learner starts with the text there is: what the wider search found isn't replaced any more
+  function settle() {
+    if (!S.wide) return;
+    S.wide = false;
+    clearTimeout(rescanTimer); rescanTimer = 0;
+  }
   // changes outside the panel and the popup (the panel changes with every update())
   const pageObserver = window.MutationObserver && new MutationObserver(recs => {
-    if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) watchPage();
+    if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) { watchPage(); if (S.wide) scheduleRescan(); }
   });
 
   // ---------- voices ----------
@@ -486,6 +601,7 @@
   function select(i) {
     i = Math.max(0, Math.min(S.sentences.length - 1, i));
     clearTimer();
+    settle();
     if (i !== S.cur) resetSentence();
     S.cur = i;
     S.note = '';
@@ -636,9 +752,11 @@
   function useText(text) {
     if (!/\p{L}/u.test(text || '')) { S.note = 'У буфері немає тексту — скопіюй (Ctrl+C) і спробуй ще'; update(); return; }
     stop();
-    S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+    unhighlight();
+    settle();
     S.sentences = textSentences(text);
-    S.clip = true; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
+    seenSelection = selectionToRead(); // e.g. the text on the page that was copied
+    S.clip = true; S.picked = false; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
     resetSentence();
     hidePaste();
     update();
@@ -893,7 +1011,7 @@
     const s = el.closest('.flr-s');
     const k = s && S.sentences[+s.dataset.i];
     const known = k && k.els.includes(s) ? k : null; // not when the text came from the clipboard
-    return cap(known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textContent);
+    return cap(known ? known.text : (el.closest(BLOCKS + ',td,div,' + MARKED) || el).textContent);
   }
   // the sentence of a text field's value that holds the selection
   function fieldContext(f) {
@@ -1111,7 +1229,7 @@
       '<button class="flr-mini-x" title="Закрити Shadow Reader">✕</button>');
     mini.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.classList.contains('flr-mini-x')) close(); else open();
+      if (b.classList.contains('flr-mini-x')) close(); else expand();
     });
     document.body.appendChild(mini);
 
@@ -1210,7 +1328,7 @@
     const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
     let handled = true;
     if (S.collapsed) { // every other key is the page's
-      if (hKey) open();
+      if (hKey) expand();
       else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
       else handled = false;
     }
@@ -1284,7 +1402,7 @@
   function update() {
     if (!panel) return;
     const n = S.sentences.length;
-    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
+    els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip && !S.picked ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
     els.modeName.textContent = ` · «${MODES[S.mode].label}»`; // the mode select is hidden in «Налаштування»
     els.note.style.display = S.note ? '' : 'none';
     els.note.textContent = S.note;
@@ -1334,9 +1452,15 @@
     }
   }
 
-  function open() {
+  // the bookmarklet and the userscript's button, hotkey and menu: a new selection is read, whatever is being read now
+  function open() { show(true); }
+  // the chip and H: back to the same sentence. A phrase selected while collapsed was selected to be translated
+  function expand() { hidePop(); show(false); }
+  function show(useSelection) {
     if (!panel) buildUI();
-    if (!S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
+    const sel = useSelection ? selectionToRead() : '', picked = !!sel && sel !== seenSelection;
+    if (picked) hidePop(); // the selection's translation
+    if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(useSelection);
     if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
     if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
     S.collapsed = false; mini.style.display = 'none';
@@ -1347,8 +1471,8 @@
     if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
     update();
     // the shortcuts work at once, even if a text field or an iframe of the page had the focus. After reload(): it reads
-    // the text selected in that field. Only on opening: a field clicked later gets its keys.
-    if (opening) panel.focus({ preventScroll: true });
+    // the text selected in that field. Only on opening or for a new selection: a field clicked later gets its keys.
+    if (opening || picked) panel.focus({ preventScroll: true });
     if (dictating()) els.input.focus(); // after update(): the field must be shown to take focus
   }
 
@@ -1361,13 +1485,13 @@
     if (panel) panel.style.display = 'none';
     S.collapsed = false; if (mini) mini.style.display = 'none';
     document.documentElement.classList.remove('flr-reading');
-    S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+    unhighlight();
     if (launch) launch.style.display = '';
   }
 
   // ▁ / H: the panel folds into a chip, and only word translation (and saving words) works until it is expanded
-  // (the chip, H or the bookmarklet again: open()). Like close() it stops everything, and the page isn't followed
-  // meanwhile: open() reads a new page's text then.
+  // (the chip or H: expand(); the bookmarklet again: open()). Like close() it stops everything, and the page isn't
+  // followed meanwhile: show() reads a new page's text then.
   function collapse() {
     if (!panel || panel.style.display === 'none') return;
     close();
