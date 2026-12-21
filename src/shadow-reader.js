@@ -1448,39 +1448,49 @@
     if (synth) { renderVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', renderVoices) : (synth.onvoiceschanged = renderVoices); }
   }
 
+  // ---------- shortcuts ----------
+  // The one table of shortcuts: onKey() and the hint line under the panel both come from it, the hints in this order.
+  // keys: e.key in lower case, a letter with its twin on the Ukrainian layout; for one key the first row that applies runs.
+  // when: whether the row applies now (always, if omitted); a key without such a row stays the page's.
+  // hint: its text on the hint line, or a function that gives it (nothing: not shown).
+  // folded: the row also works while the panel is collapsed, when every other key is the page's.
+  const popupOpen = () => !!pop && pop.style.display !== 'none';
   let lastEsc = 0;
+  const SHORTCUTS = [
+    { when: dictating, hint: 'Enter перевірити · Tab повторити · Esc вийти з поля' }, // the field's own keys, see buildUI
+    { keys: [' ', 'spacebar'], run: togglePlay, hint: 'Пробіл — слухати/повторити' },
+    { keys: ['v', 'м'], run: reveal, when: hidesText, hint: () => dictating() ? 'V — здатися й показати текст' : 'V — показати текст' },
+    { keys: ['arrowleft'], run: prev, hint: '← → — речення' },
+    { keys: ['arrowright'], run: next },
+    { keys: ['a', 'ф'], run: toggleAuto, hint: () => !autoOff() && 'A — авто-пауза' },
+    { keys: ['s', 'і'], run: toggleSlow, hint: 'S — спершу повільно' },
+    { keys: ['n', 'т'], run: toggleMute, hint: () => !dictating() && 'N — без голосу' },
+    { keys: ['m', 'ь'], run: toggleRec, hint: 'M — запис' },
+    { keys: ['p', 'з'], run: playMine, hint: 'P — мій запис' },
+    { keys: ['t', 'е'], run: toggleTr, hint: 'T — переклад речення' },
+    { hint: () => silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього' },
+    { hint: 'подвійний клік / виділення — переклад слова' },
+    { keys: ['l', 'д'], run: toggleList, hint: 'L — мої слова' },
+    { keys: ['c', 'с'], run: fromClipboard, hint: 'C — текст з буфера' },
+    { keys: ['o', 'щ'], run: toggleSettings, hint: 'O — налаштування' },
+    { keys: ['h', 'р'], run: () => S.collapsed ? expand() : collapse(), folded: true, hint: 'H — згорнути' },
+    { keys: ['escape'], run: hidePop, when: popupOpen, folded: true },
+    { keys: ['escape'], run: toggleSettings, when: () => S.section === 'settings' },
+    { keys: ['escape'], run: () => { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; } }
+  ];
+  const applies = row => !row.when || row.when();
   function onKey(e) {
     if (!panel || panel.style.display === 'none' && !S.collapsed) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
-    let handled = true;
-    if (S.collapsed) { // every other key is the page's
-      if (hKey) expand();
-      else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
-      else handled = false;
-    }
-    else if (hKey) collapse();
-    else if (k === ' ' || k === 'Spacebar') togglePlay();
-    else if (k === 'ArrowRight') next();
-    else if (k === 'ArrowLeft') prev();
-    else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
-    else if (k === 's' || k === 'S' || k === 'і' || k === 'І') toggleSlow();
-    else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т') toggleMute();
-    else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
-    else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
-    else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
-    else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
-    else if (k === 'c' || k === 'C' || k === 'с' || k === 'С') fromClipboard();
-    else if (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ') toggleSettings();
-    else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
-    else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
-    else if (k === 'Escape' && S.section === 'settings') toggleSettings();
-    else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
-    else handled = false;
-    if (handled) { e.preventDefault(); e.stopPropagation(); }
+    const k = String(e.key).toLowerCase();
+    const row = SHORTCUTS.find(r => r.keys && r.keys.includes(k) && (r.folded || !S.collapsed) && applies(r));
+    if (!row) return;
+    row.run();
+    e.preventDefault(); e.stopPropagation();
   }
+  const keysHint = () => SHORTCUTS.filter(applies).map(r => typeof r.hint === 'function' ? r.hint() : r.hint).filter(Boolean).join(' · ');
 
   function setMode(m) {
     S.mode = m; store.set('mode', m);
@@ -1506,15 +1516,6 @@
     if (dictating()) return;
     S.mute = !S.mute; store.set('mute', S.mute);
     if (S.mute && (S.speaking || S.waiting)) stop(); else update();
-  }
-
-  // the shortcut hint line under the panel, for the current mode
-  function keysHint() {
-    const inDictation = dictating();
-    return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
-      hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
-      'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
-      'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування', 'H — згорнути'].filter(Boolean).join(' · ');
   }
 
   function renderVoices() {
