@@ -216,15 +216,51 @@ test.describe('A new selection', () => {
     expect(await reader.sentences()).toEqual(expect.arrayContaining(OTHER));
   });
 
-  test('expanding the chip reads a new selection too', async ({ reader, page }) => {
-    await reader.open('blog');
-    await reader.runBookmarklet();
-    await page.keyboard.press('h');
-    await pick(page, 2);
-    await page.locator('#flr-mini .flr-mini-open').click();
-    await expect(reader.counter).toHaveText('Речення 1 / 3');
-    expect(await reader.sentences()).toEqual(PICKED);
-  });
+  const EXPAND = {
+    chip: (page: Page) => page.locator('#flr-mini .flr-mini-open').click(),
+    H: (page: Page) => page.keyboard.press('h'),
+  };
+  const PHRASE = 'You no longer need explicit waits';
+
+  for (const way of ['chip', 'H'] as const) {
+    test(`expanding with ${way} keeps the article and its sentence; the bookmarklet then reads the phrase selected meanwhile`, async ({ reader, page }) => {
+      await reader.open('blog');
+      await reader.runBookmarklet();
+      const article = await reader.sentences();
+      for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('h');
+      await expect(reader.panel).toBeHidden();
+      await reader.dragOver(PHRASE);
+      await expect(reader.popup).toContainText('[uk] ' + PHRASE);
+
+      await EXPAND[way](page);
+      await expect(reader.panel).toBeVisible();
+      await expect(reader.popup).toBeHidden();
+      await expect(reader.counter).toHaveText('Речення 3 / 12');
+      await expect(reader.sentence(2)).toHaveClass(/flr-cur/);
+      expect(await reader.sentences()).toEqual(article);
+
+      await reader.runBookmarklet();
+      await expect(reader.counter).toHaveText('Речення 1 / 1');
+      expect(await reader.sentences()).toEqual([PHRASE]);
+    });
+
+    test(`expanding with ${way} after the page has changed reads the new page, not the selection`, async ({ reader, page }) => {
+      await reader.open('blog');
+      await reader.runBookmarklet();
+      const article = await reader.sentences();
+      for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('h');
+      await page.evaluate(() => history.pushState({}, '', '/why-playwright-2'));
+      await reader.dragOver(PHRASE);
+      await EXPAND[way](page);
+      await expect(reader.counter).toHaveText('Речення 1 / 12');
+      expect(await reader.sentences()).toEqual(article);
+
+      await reader.runBookmarklet();
+      expect(await reader.sentences()).toEqual([PHRASE]);
+    });
+  }
 
   test('a word or a short phrase selected, or nothing: the article goes on', async ({ reader, page }) => {
     await reader.open('blog');

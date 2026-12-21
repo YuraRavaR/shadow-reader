@@ -88,8 +88,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   or blurred. A double-click on a word or a selected phrase still opens the translation popup, and «➕ У список» saves the
   word with its sentence. A click on a sentence doesn't move to it (on a Jira issue it still doesn't open the editor), and
   every key except `H` (expand) and `Esc` (close the popup) is the page's again. «🎧 Розгорнути», `H` or the bookmarklet
-  bring the panel back on the same sentence (or read a new selection, if there is one); ✕ on the chip closes the app.
-  The panel always opens expanded.
+  bring the panel back on the same sentence, whatever is selected; only the bookmarklet reads a new selection instead.
+  ✕ on the chip closes the app. The panel always opens expanded.
 - **Resize and move the panel** — drag any edge or corner to resize it (the cursor changes near them; at least
   340×180px) and drag its top row to move it. A taller panel shows more of a long sentence; «Налаштування», «Мої слова»
   and the «Диктант» field add their height on top, growing the panel upwards from its bottom edge. The panel always

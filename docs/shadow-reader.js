@@ -1042,7 +1042,7 @@ mini = h('div', { id: 'flr-mini', style: 'display:none' },
 '<button class="flr-mini-x" title="Закрити Shadow Reader">✕</button>');
 mini.addEventListener('click', e => {
 const b = e.target.closest('button'); if (!b) return;
-if (b.classList.contains('flr-mini-x')) close(); else open();
+if (b.classList.contains('flr-mini-x')) close(); else expand();
 });
 document.body.appendChild(mini);
 els = {
@@ -1128,7 +1128,7 @@ if (e.metaKey || e.ctrlKey || e.altKey) return;
 const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
 let handled = true;
 if (S.collapsed) { // every other key is the page's
-if (hKey) open();
+if (hKey) expand();
 else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
 else handled = false;
 }
@@ -1239,11 +1239,13 @@ const lo = under ? pr.bottom + 30 : 60, hi = under ? vh - 30 : S.layout ? pr.top
 if (r.top < lo || r.bottom > hi) window.scrollBy({ top: r.top - (under ? lo + (vh - lo) * 0.3 : vh * 0.3), behavior: 'smooth' });
 }
 }
-function open() {
+function open() { show(true); }
+function expand() { hidePop(); show(false); }
+function show(useSelection) {
 if (!panel) buildUI();
-const sel = selectionToRead(), picked = !!sel && sel !== seenSelection; // asked for by the learner, whatever is read now
+const sel = useSelection ? selectionToRead() : '', picked = !!sel && sel !== seenSelection;
 if (picked) hidePop(); // the selection's translation
-if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
+if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(useSelection);
 if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
 if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
 S.collapsed = false; mini.style.display = 'none';

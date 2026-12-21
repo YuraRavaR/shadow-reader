@@ -1210,7 +1210,7 @@
       '<button class="flr-mini-x" title="Закрити Shadow Reader">✕</button>');
     mini.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.classList.contains('flr-mini-x')) close(); else open();
+      if (b.classList.contains('flr-mini-x')) close(); else expand();
     });
     document.body.appendChild(mini);
 
@@ -1309,7 +1309,7 @@
     const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
     let handled = true;
     if (S.collapsed) { // every other key is the page's
-      if (hKey) open();
+      if (hKey) expand();
       else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
       else handled = false;
     }
@@ -1433,11 +1433,15 @@
     }
   }
 
-  function open() {
+  // the bookmarklet and the userscript's button, hotkey and menu: a new selection is read, whatever is being read now
+  function open() { show(true); }
+  // the chip and H: back to the same sentence. A phrase selected while collapsed was selected to be translated
+  function expand() { hidePop(); show(false); }
+  function show(useSelection) {
     if (!panel) buildUI();
-    const sel = selectionToRead(), picked = !!sel && sel !== seenSelection; // asked for by the learner, whatever is read now
+    const sel = useSelection ? selectionToRead() : '', picked = !!sel && sel !== seenSelection;
     if (picked) hidePop(); // the selection's translation
-    if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
+    if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(useSelection);
     if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
     if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
     S.collapsed = false; mini.style.display = 'none';
@@ -1467,8 +1471,8 @@
   }
 
   // ▁ / H: the panel folds into a chip, and only word translation (and saving words) works until it is expanded
-  // (the chip, H or the bookmarklet again: open()). Like close() it stops everything, and the page isn't followed
-  // meanwhile: open() reads a new page's text then.
+  // (the chip or H: expand(); the bookmarklet again: open()). Like close() it stops everything, and the page isn't
+  // followed meanwhile: show() reads a new page's text then.
   function collapse() {
     if (!panel || panel.style.display === 'none') return;
     close();
