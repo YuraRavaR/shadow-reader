@@ -1047,6 +1047,14 @@
     }
     return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
+  // the translation in MyMemory's answer. Its errors come with HTTP 200 and their text in the translation's place: they
+  // are told by its own status, the quota flag or the text of the quota warning
+  function myMemoryText(j) {
+    const text = (j.responseData && j.responseData.translatedText) || '', status = Number(j.responseStatus);
+    if (j.quotaFinished === true || status === 429 || text.startsWith('MYMEMORY WARNING')) throw new Error('вичерпано денний ліміт перекладів');
+    if (status !== 200) throw new Error('помилка сервісу' + (status ? ' ' + status : ''));
+    return text;
+  }
   // lang: the language of the text (the sentence: of the whole text being read, so not detected again)
   async function translate(text, lang = langOf(text)) {
     const target = targetOf(lang), key = lang + ' ' + text.toLowerCase();
@@ -1064,7 +1072,7 @@
     } catch (e) {
       // fallback: MyMemory
       const j = await httpGetJSON('https://api.mymemory.translated.net/get?langpair=' + lang + '|' + target + '&q=' + encodeURIComponent(text));
-      result = { main: (j.responseData && j.responseData.translatedText) || '', dict: [] };
+      result = { main: myMemoryText(j), dict: [] };
     }
     if (!result.main) throw new Error('порожня відповідь');
     trCache.set(key, result);
