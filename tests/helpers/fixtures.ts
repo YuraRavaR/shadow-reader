@@ -75,11 +75,28 @@ export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
  *   its voices are Samantha, Zoe (Premium) and Thomas, or `window.__voices` when a spec sets it (see `withVoices`);
  * - fetch answers like Google Translate (or MyMemory when window.__googleDown is set; both fail with
  *   window.__translationDown) with the target language and the text, e.g. `[uk] word`, and logs every request.
+ *   MyMemory's answer can be replaced with one of MYMEMORY (see `Reader.myMemoryAnswers`).
  */
 /** One utterance as the fake speech engine logged it. */
 export type Utterance = { text: string; voice?: string; rate: number };
 /** One translation request: the languages the app asked for (`auto`: Google detects it) and the text. */
 export type TranslationRequest = { api: 'google' | 'mymemory'; from: string; to: string; text: string };
+/** The part of MyMemory's answer that says how it went. The service sends its errors with HTTP 200, the text of the error as the translation. */
+export type MyMemoryAnswer = { responseData: { translatedText: string }; responseStatus: number | string; responseDetails: string; quotaFinished: boolean | null };
+const myMemoryError = (responseStatus: number | string, text: string, quotaFinished: boolean | null): MyMemoryAnswer =>
+  ({ responseData: { translatedText: text }, responseStatus, responseDetails: text, quotaFinished });
+const QUOTA_TEXT = 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY.';
+/** MyMemory's answers other than a plain translation. */
+export const MYMEMORY = {
+  /** An error, as the service sends it: the status is a string. */
+  error: myMemoryError('403', "'XX' IS AN INVALID TARGET LANGUAGE . EXAMPLE: LANGPAIR=EN|IT", null),
+  /** The daily quota is used up, said by the status alone, the flag alone or the text alone. */
+  quotaStatus: myMemoryError('429', 'TOO MANY REQUESTS', null),
+  quotaFlag: myMemoryError(200, 'NO QUERY SPECIFIED', true),
+  quotaText: myMemoryError('200', QUOTA_TEXT, null),
+  /** A translation whose status is a string. */
+  stringStatus: { responseData: { translatedText: 'прошепотів' }, responseStatus: '200', responseDetails: '', quotaFinished: false },
+} satisfies Record<string, MyMemoryAnswer>;
 /** One voice of the fake speech engine. */
 export type FakeVoice = { name: string; lang: string; voiceURI: string };
 
@@ -115,7 +132,8 @@ const MOCKS = () => {
       const dict = q.includes(' ') ? null : [['verb', ['шепотіти', 'прошепотіти']], ['noun', ['шепіт']]];
       return { ok: true, json: async () => [[[`[${to}] ${q}`, q]], dict] };
     }
-    return { ok: true, json: async () => ({ responseData: { translatedText: `[mm] ${q}` } }) };
+    const good: MyMemoryAnswer = { responseData: { translatedText: `[mm] ${q}` }, responseStatus: 200, responseDetails: '', quotaFinished: false };
+    return { ok: true, json: async () => w.__myMemoryAnswer ?? good };
   };
 };
 
@@ -180,6 +198,10 @@ export class Reader {
   utterances() { return this.page.evaluate(() => (window as any).__utterances as Utterance[]); }
   /** Every translation request so far, in order: the API, the language pair and the text. */
   translations() { return this.page.evaluate(() => (window as any).__translations as TranslationRequest[]); }
+  /** Google is unavailable from now on, and MyMemory gives this answer to every request (without one: a translation). */
+  myMemoryAnswers(answer?: MyMemoryAnswer) {
+    return this.page.evaluate(a => { Object.assign(window, { __googleDown: true, __myMemoryAnswer: a }); }, answer);
+  }
   /** The texts of every utterance so far, in order. */
   async spoken() { return (await this.utterances()).map(u => u.text); }
   /** Moves the speed slider to `rate` (the panel replays the current sentence, as after a real drag). */

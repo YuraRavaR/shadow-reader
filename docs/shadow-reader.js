@@ -845,6 +845,12 @@ onerror: () => rej(new Error('network error')), ontimeout: () => rej(new Error('
 }
 return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
 }
+function myMemoryText(j) {
+const text = (j.responseData && j.responseData.translatedText) || '', status = Number(j.responseStatus);
+if (j.quotaFinished === true || status === 429 || text.startsWith('MYMEMORY WARNING')) throw new Error('вичерпано денний ліміт перекладів');
+if (status !== 200) throw new Error('помилка сервісу' + (status ? ' ' + status : ''));
+return text;
+}
 async function translate(text, lang = langOf(text)) {
 const target = targetOf(lang), key = lang + ' ' + text.toLowerCase();
 if (trCache.has(key)) return trCache.get(key);
@@ -859,7 +865,7 @@ dict: (j[1] || []).map(d => ({ pos: d[0], terms: (d[1] || []).slice(0, 6) }))
 };
 } catch (e) {
 const j = await httpGetJSON('https://api.mymemory.translated.net/get?langpair=' + lang + '|' + target + '&q=' + encodeURIComponent(text));
-result = { main: (j.responseData && j.responseData.translatedText) || '', dict: [] };
+result = { main: myMemoryText(j), dict: [] };
 }
 if (!result.main) throw new Error('порожня відповідь');
 trCache.set(key, result);
