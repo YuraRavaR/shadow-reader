@@ -9,7 +9,6 @@ No version is planned yet. Everything below is not in priority order.
 ## Pronunciation
 
 - [ ] **Pronunciation check.** Say the sentence out loud; speech recognition (Web Speech API) compares what it heard with the text and highlights words it missed or heard differently — e.g. *confident* turns red if it was unclear. Feedback on whether you'd be understood, not just a recording to listen to. Chrome only; audio is sent to Google for recognition, so the check is opt-in and the UI says so.
-- [ ] **Transcription and real pronunciation in the translation popup.** Show IPA (e.g. /ˈkɒnfɪdənt/) and 🇬🇧 / 🇺🇸 buttons with recordings of real speakers from a free dictionary API (dictionaryapi.dev). More reliable than synthesized speech for single words.
 - [x] **Slow, then normal speed.** Play the sentence at 0.7× first, then at normal speed (done in v1.9).
 - [ ] **Split long sentences at commas.** Split a long sentence into chunks at commas to repeat it part by part.
 
@@ -31,6 +30,3 @@ No version is planned yet. Everything below is not in priority order.
 - [x] **A panel that stays out of the way.** Settings in a ⚙ section, a panel you can resize and move, and «Без голосу» (🔇) for reading with the translation (done in v1.11).
 - [x] **Jira issue pages.** Read a Jira Cloud issue's summary, description and comments; a click goes to the sentence instead of opening Jira's editor (done in v1.12).
 - [x] **Read a page yourself, translate a word now and then.** Collapse the panel to a chip (▁ / H) that keeps only word translation (done in v1.13).
-- [ ] **Mark stories as finished.** See which stories you've already worked through.
-- [ ] **Daily practice count.** How many sentences you practised each day.
-- [ ] **Target language setting** (maybe, if it goes public). Translate into a language other than Ukrainian; touches UI strings, translation calls and the AI prompt.
