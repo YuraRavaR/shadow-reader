@@ -67,6 +67,7 @@
     posKey: posKey(),   // where the position of the text being read is saved: under its page's address
     rate: store.get('rate', 0.9),
     auto: store.get('auto', false),
+    recPause: store.get('recPause', false), // «Запис у паузі»: auto-pause records the learner and plays the recording (see recordPause)
     slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
     split: store.get('split', false), // «Ділити довгі речення»: a long sentence is several steps, one for each part
     mute: store.get('mute', false), // «Без голосу»: moving to a sentence doesn't speak it (ignored in «Диктант», see silent)
@@ -90,6 +91,7 @@
     picked: false,      // …it is a selection
     wide: false,        // found by the wider search (wideBlocks) and not started yet: ordinary paragraphs may still come
     seeking: false,     // the text read so far left the page; the new one is read once the page stops changing
+    warning: '',        // why «Запис у паузі» turned itself off: unlike `note` it stays while auto-pause moves on (see stop, goTo)
     note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
     follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
     collapsed: false,   // the panel is folded into the chip (#flr-mini): only word translation works
@@ -703,17 +705,19 @@
   function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } S.waiting = false; }
 
   // Every sound and the microphone end here: the sentence, a word said from the popup, «Мій запис» and a recording (kept,
-  // not played back). Whatever is about to speak, play or record calls it first, so there is only ever one of them.
+  // not played back), and with them the steps of «Запис у паузі». Whatever is about to speak, play or record calls it
+  // first, so there is only ever one of them; only those steps, each starting where the last one ended, needn't.
   function silence() {
     clearTimer();
     S.utter = null;
     S.speaking = false;
     if (synth) synth.cancel();
     if (S.mine) { S.mine.pause(); S.mine = null; }
-    playSaved = false;
+    cycle = null;
+    [mic, saving].forEach(m => { if (m) m.then = null; });
     endRecording();
   }
-  function stop() { silence(); update(); }
+  function stop() { S.warning = ''; silence(); update(); }
   const playing = () => S.speaking || S.waiting || !!S.mine; // what the main button and Space stop
 
   // make sentence i the current one (clamped): what every move does, spoken or not; returns the index
@@ -738,6 +742,7 @@
   function goTo(i) {
     if (watchPage() || !S.sentences.length) return;
     if (i >= S.sentences.length) return showEnd();
+    S.warning = '';
     if (!silent()) return speak(i);
     select(i);
     if (watchPage()) return; // the sentence moved to is no longer on the page
@@ -770,12 +775,8 @@
       if (after) return after();
       S.speaking = false;
       if (S.auto && !autoOff()) {
-        if (S.cur >= S.sentences.length - 1) S.note = END_NOTE; // auto-pause has read the last sentence: it stops here
-        else {
-          const dur = started ? performance.now() - started : 2000;
-          S.waiting = true;
-          S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, Math.max(1200, dur * S.pause));
-        }
+        const ms = Math.max(1200, (started ? performance.now() - started : 2000) * S.pause);
+        if (S.recPause) recordPause(ms); else autoPause(ms);
       }
       update();
     };
@@ -783,6 +784,13 @@
     update();
     utterSoon(u);
   }
+  // «Авто-пауза»: the learner's turn for `ms`, then the next sentence; it stops after the last one
+  function autoPause(ms) {
+    if (onLast()) { S.note = END_NOTE; return; }
+    S.waiting = true;
+    S.timer = setTimeout(() => { S.waiting = false; speak(S.cur + 1); }, ms);
+  }
+  const onLast = () => S.cur >= S.sentences.length - 1;
   // S.utter, unless it is dropped meanwhile. A small delay: Chrome sometimes drops an utterance queued right after cancel()
   function utterSoon(u) { setTimeout(() => { if (S.utter === u) { synth.resume(); synth.speak(u); } }, 60); }
 
@@ -886,39 +894,48 @@
   function hidePaste() { if (els.paste) { els.paste.style.display = 'none'; els.paste.blur(); } }
 
   // ---------- recording own voice ----------
-  let mic = null;        // {stream, rec}: the microphone is on (S.recording), or still being asked for (both null)
-  let saving = null;     // the recorder that was stopped and hasn't delivered its recording yet
-  let playSaved = false; // …which is played as soon as it is there
-  // M: starts a recording, or ends it and plays it back
-  async function toggleRec() {
-    if (S.recording) return playMine();
-    if (mic) return stop(); // still waiting for the microphone: no longer wanted
-    if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Запис голосу не підтримується в цьому браузері.'); return; }
-    stop();
-    const m = mic = { stream: null, rec: null };
+  // A recording is {stream, rec, then}: `then(recorded)` runs once it is there, `recorded` = whether it holds anything;
+  // silence() clears it, so nothing follows a recording that was cut off.
+  let mic = null;    // the one being made (S.recording); its stream and rec are null while the microphone is asked for
+  let saving = null; // the one that has ended, while its recorder hasn't delivered it yet
+  const canRecord = () => !!navigator.mediaDevices && !!window.MediaRecorder;
+  // turns the microphone on and starts recording; false if another action or closing came first, throws if it is refused
+  async function record(then) {
+    const m = mic = { stream: null, rec: null, then };
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (mic !== m) return release(stream); // another action or closing came first
+      if (mic !== m) { release(stream); return false; }
       m.stream = stream;
       const rec = new MediaRecorder(stream), chunks = [];
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
         if (mic === m) endRecording(); // it ended by itself, e.g. the microphone was unplugged
-        const play = playSaved && saving === rec;
-        if (saving === rec) saving = null;
+        if (saving === m) saving = null;
         if (chunks.length) {
           if (S.recUrl) URL.revokeObjectURL(S.recUrl);
           S.recUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
         }
         update();
-        if (play) playMine();
+        if (m.then) m.then(chunks.length > 0);
       };
       rec.start();
       m.rec = rec;
       S.recording = true;
       update();
+      return true;
     } catch (e) {
-      if (mic !== m) return;
+      if (mic !== m) return false;
+      throw e;
+    }
+  }
+  // M: starts a recording, or ends it and plays it back
+  async function toggleRec() {
+    if (S.recording) return playMine();
+    if (mic) return stop(); // still waiting for the microphone: no longer wanted
+    if (!canRecord()) { alert('Запис голосу не підтримується в цьому браузері.'); return; }
+    stop();
+    try { await record(null); }
+    catch (e) {
       stop();
       alert('Немає доступу до мікрофона: ' + e.message);
     }
@@ -927,22 +944,63 @@
   // the microphone is off when this returns; the recording itself comes a moment later (onstop)
   function endRecording() {
     if (!mic) return;
-    const { stream, rec } = mic;
+    const m = mic;
     mic = null;
     S.recording = false;
-    if (rec) { saving = rec; if (rec.state !== 'inactive') rec.stop(); }
-    if (stream) release(stream);
+    if (m.rec) { saving = m; if (m.rec.state !== 'inactive') m.rec.stop(); }
+    if (m.stream) release(m.stream);
   }
   // P: plays the last recording from its start; one still being made ends here and is the one played
   function playMine() {
     if (!S.recUrl && !S.recording && !saving) return;
     stop();
-    if (saving) { playSaved = true; return; }
-    if (!S.recUrl) return;
+    if (saving) { saving.then = playMine; return; }
+    if (S.recUrl) playRecording(update);
+  }
+  // the last recording, then `after()` unless it is stopped (silence)
+  function playRecording(after) {
     const a = S.mine = new Audio(S.recUrl);
-    const ended = () => { if (S.mine === a) { S.mine = null; update(); } };
+    const ended = () => { if (S.mine === a) { S.mine = null; after(); } };
     a.onended = a.onerror = ended;
     a.play().catch(ended);
+    update();
+  }
+
+  // ---------- «Запис у паузі»: auto-pause with the learner's own voice ----------
+  // After a sentence: its pause, recorded -> the sentence again, at the normal speed -> the recording -> the next one.
+  // Every step starts when the one before has ended, and silence() ends them all.
+  let cycle = null; // {ms}: these steps are running, with a pause of `ms`
+  async function recordPause(ms) {
+    const c = cycle = { ms };
+    S.waiting = true;
+    try {
+      if (!canRecord()) throw new Error('запис голосу не підтримується в цьому браузері');
+      // the pause is counted from here: the microphone is on
+      if (await record(compare)) S.timer = setTimeout(() => { S.timer = null; endRecording(); update(); }, ms);
+    } catch (e) {
+      if (cycle !== c) return;
+      silence(); // the learner gets the whole pause, without a recording
+      setRecPause(false);
+      S.warning = '«Запис у паузі» вимкнено: ' + (canRecord() ? 'немає доступу до мікрофона — ' : '') + e.message;
+      autoPause(ms);
+      update();
+    }
+  }
+  function compare(recorded) {
+    clearTimer(); // still running if the recording ended by itself
+    if (!recorded) return moveOn(); // nothing to compare with
+    S.speaking = true;
+    speakPass(S.cur, S.rate, () => { S.speaking = false; playRecording(moveOn); });
+  }
+  function moveOn() { onLast() ? showEnd() : speak(S.cur + 1); }
+  function setRecPause(on) { S.recPause = on; store.set('recPause', on); }
+  const recPauseOff = () => !S.auto || autoOff(); // it is a part of «Авто-пауза»
+  // R: applies from the next pause; turned off in the middle of the steps, it leaves the learner an ordinary pause
+  function toggleRecPause() {
+    if (recPauseOff()) return;
+    setRecPause(!S.recPause);
+    S.warning = '';
+    if (cycle) { const { ms } = cycle; silence(); autoPause(ms); }
     update();
   }
 
@@ -1327,6 +1385,7 @@
         <button data-a="next" title="Наступне (→)">⏭</button>
         <button data-a="reveal" title="Показати текст (V)">👁</button>
         <button data-a="auto" title="Авто: читає далі сам, лишаючи паузу для повторення (A)"><span class="flr-lbl">Авто-пауза</span></button>
+        <button data-a="recpause" title="Запис у паузі: авто-пауза записує тебе, потім звучать речення і твій запис (R)">⏺</button>
         <button data-a="slow" title="Спершу повільно: кожне речення спершу на 0.7×, потім на твоїй швидкості (S)">🐢</button>
         <button data-a="mute" title="Без голосу: перехід між реченнями без озвучки (N)">🔇</button>
         <button data-a="rec" title="Записати себе (M)"></button>
@@ -1367,7 +1426,7 @@
       settings: panel.querySelector('.flr-set'), settingsBtn: panel.querySelector('[data-a=settings]'),
       list: panel.querySelector('.flr-list'), listItems: panel.querySelector('.flr-items'), listBtn: panel.querySelector('[data-a=list]'),
       play: panel.querySelector('[data-a=play]'), reveal: panel.querySelector('[data-a=reveal]'), auto: panel.querySelector('[data-a=auto]'),
-      slow: panel.querySelector('[data-a=slow]'), mute: panel.querySelector('[data-a=mute]'), rec: panel.querySelector('[data-a=rec]'),
+      recPause: panel.querySelector('[data-a=recpause]'), slow: panel.querySelector('[data-a=slow]'), mute: panel.querySelector('[data-a=mute]'), rec: panel.querySelector('[data-a=rec]'),
       mine: panel.querySelector('[data-a=mine]'), voice: panel.querySelector('[data-a=voice]'), mode: panel.querySelector('[data-a=mode]'),
       note: panel.querySelector('.flr-note'), paste: panel.querySelector('.flr-paste'),
       keys: panel.querySelector('.flr-keys'), dict: panel.querySelector('.flr-dict'), input: panel.querySelector('.flr-in'),
@@ -1383,7 +1442,7 @@
       if (b.dataset.del != null) { removeWord(+b.dataset.del); renderSaveBtn(); return; }
       if (b.classList.contains('flr-x')) return close();
       if (b.classList.contains('flr-min')) return collapse();
-      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, slow: toggleSlow, split: toggleSplit, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
+      ({ prev, next, play: togglePlay, reveal, auto: toggleAuto, recpause: toggleRecPause, slow: toggleSlow, split: toggleSplit, mute: toggleMute, rec: toggleRec, mine: playMine, tr: toggleTr, list: toggleList, settings: toggleSettings, copy: copyWords, clear: clearWords, clip: fromClipboard })[b.dataset.a]?.();
       b.blur();
     });
     els.input.addEventListener('keydown', e => {
@@ -1448,39 +1507,50 @@
     if (synth) { renderVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', renderVoices) : (synth.onvoiceschanged = renderVoices); }
   }
 
+  // ---------- shortcuts ----------
+  // The one table of shortcuts: onKey() and the hint line under the panel both come from it, the hints in this order.
+  // keys: e.key in lower case, a letter with its twin on the Ukrainian layout; for one key the first row that applies runs.
+  // when: whether the row applies now (always, if omitted); a key without such a row stays the page's.
+  // hint: its text on the hint line, or a function that gives it (nothing: not shown).
+  // folded: the row also works while the panel is collapsed, when every other key is the page's.
+  const popupOpen = () => !!pop && pop.style.display !== 'none';
   let lastEsc = 0;
+  const SHORTCUTS = [
+    { when: dictating, hint: 'Enter перевірити · Tab повторити · Esc вийти з поля' }, // the field's own keys, see buildUI
+    { keys: [' ', 'spacebar'], run: togglePlay, hint: 'Пробіл — слухати/повторити' },
+    { keys: ['v', 'м'], run: reveal, when: hidesText, hint: () => dictating() ? 'V — здатися й показати текст' : 'V — показати текст' },
+    { keys: ['arrowleft'], run: prev, hint: '← → — речення' },
+    { keys: ['arrowright'], run: next },
+    { keys: ['a', 'ф'], run: toggleAuto, hint: () => !autoOff() && 'A — авто-пауза' },
+    { keys: ['r', 'к'], run: toggleRecPause, hint: () => !recPauseOff() && 'R — запис у паузі' },
+    { keys: ['s', 'і'], run: toggleSlow, hint: 'S — спершу повільно' },
+    { keys: ['n', 'т'], run: toggleMute, hint: () => !dictating() && 'N — без голосу' },
+    { keys: ['m', 'ь'], run: toggleRec, hint: 'M — запис' },
+    { keys: ['p', 'з'], run: playMine, hint: 'P — мій запис' },
+    { keys: ['t', 'е'], run: toggleTr, hint: 'T — переклад речення' },
+    { hint: () => silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього' },
+    { hint: 'подвійний клік / виділення — переклад слова' },
+    { keys: ['l', 'д'], run: toggleList, hint: 'L — мої слова' },
+    { keys: ['c', 'с'], run: fromClipboard, hint: 'C — текст з буфера' },
+    { keys: ['o', 'щ'], run: toggleSettings, hint: 'O — налаштування' },
+    { keys: ['h', 'р'], run: () => S.collapsed ? expand() : collapse(), folded: true, hint: 'H — згорнути' },
+    { keys: ['escape'], run: hidePop, when: popupOpen, folded: true },
+    { keys: ['escape'], run: toggleSettings, when: () => S.section === 'settings' },
+    { keys: ['escape'], run: () => { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; } }
+  ];
+  const applies = row => !row.when || row.when();
   function onKey(e) {
     if (!panel || panel.style.display === 'none' && !S.collapsed) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'range')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = e.key, hKey = k === 'h' || k === 'H' || k === 'р' || k === 'Р';
-    let handled = true;
-    if (S.collapsed) { // every other key is the page's
-      if (hKey) expand();
-      else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
-      else handled = false;
-    }
-    else if (hKey) collapse();
-    else if (k === ' ' || k === 'Spacebar') togglePlay();
-    else if (k === 'ArrowRight') next();
-    else if (k === 'ArrowLeft') prev();
-    else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
-    else if (k === 's' || k === 'S' || k === 'і' || k === 'І') toggleSlow();
-    else if (k === 'n' || k === 'N' || k === 'т' || k === 'Т') toggleMute();
-    else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') toggleRec();
-    else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') playMine();
-    else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleTr();
-    else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleList();
-    else if (k === 'c' || k === 'C' || k === 'с' || k === 'С') fromClipboard();
-    else if (k === 'o' || k === 'O' || k === 'щ' || k === 'Щ') toggleSettings();
-    else if ((k === 'v' || k === 'V' || k === 'м' || k === 'М') && hidesText()) reveal(); // in «Читання» V stays the page's
-    else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
-    else if (k === 'Escape' && S.section === 'settings') toggleSettings();
-    else if (k === 'Escape') { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; }
-    else handled = false;
-    if (handled) { e.preventDefault(); e.stopPropagation(); }
+    const k = String(e.key).toLowerCase();
+    const row = SHORTCUTS.find(r => r.keys && r.keys.includes(k) && (r.folded || !S.collapsed) && applies(r));
+    if (!row) return;
+    row.run();
+    e.preventDefault(); e.stopPropagation();
   }
+  const keysHint = () => SHORTCUTS.filter(applies).map(r => typeof r.hint === 'function' ? r.hint() : r.hint).filter(Boolean).join(' · ');
 
   function setMode(m) {
     S.mode = m; store.set('mode', m);
@@ -1493,6 +1563,7 @@
   function toggleAuto() {
     if (autoOff()) return;
     S.auto = !S.auto; store.set('auto', S.auto);
+    if (cycle) return stop(); // «Запис у паузі» goes with it
     if (!S.auto) clearTimer();
     update();
   }
@@ -1505,16 +1576,7 @@
   function toggleMute() {
     if (dictating()) return;
     S.mute = !S.mute; store.set('mute', S.mute);
-    if (S.mute && (S.speaking || S.waiting)) stop(); else update();
-  }
-
-  // the shortcut hint line under the panel, for the current mode
-  function keysHint() {
-    const inDictation = dictating();
-    return [inDictation && 'Enter перевірити · Tab повторити · Esc вийти з поля', 'Пробіл — слухати/повторити',
-      hidesText() && (inDictation ? 'V — здатися й показати текст' : 'V — показати текст'), '← → — речення', !autoOff() && 'A — авто-пауза',
-      'S — спершу повільно', !inDictation && 'N — без голосу', 'M — запис', 'P — мій запис', 'T — переклад речення', silent() ? 'клік по реченню — перейти до нього' : 'клік по реченню — почати з нього',
-      'подвійний клік / виділення — переклад слова', 'L — мої слова', 'C — текст з буфера', 'O — налаштування', 'H — згорнути'].filter(Boolean).join(' · ');
+    if (S.mute && (S.speaking || S.waiting || cycle)) stop(); else update();
   }
 
   function renderVoices() {
@@ -1534,8 +1596,9 @@
     const n = S.sentences.length;
     els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip && !S.picked ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
     els.modeName.textContent = ` · «${MODES[S.mode].label}»`; // the mode select is hidden in «Налаштування»
-    els.note.style.display = S.note ? '' : 'none';
-    els.note.textContent = S.note;
+    const note = [S.warning, S.note].filter(Boolean).join(' · ');
+    els.note.style.display = note ? '' : 'none';
+    els.note.textContent = note;
     els.text.style.display = dictating() && n ? 'none' : '';
     els.dict.style.display = dictating() && n ? '' : 'none';
     els.result.style.display = els.orig.style.display = S.result ? '' : 'none';
@@ -1545,13 +1608,18 @@
     els.orig.textContent = S.result ? S.sentences[S.cur].text : '';
     els.input.readOnly = !!S.result; // the next Enter moves on
     els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : S.seeking ? '' : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
-    els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : S.mine ? '🔊 твій запис' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
+    els.state.textContent = S.recording ? (cycle ? '● повторюй — йде запис…' : '● йде запис…')
+      : cycle && mic ? '🎙 вмикаю мікрофон…'
+      : S.speaking || cycle && S.waiting ? '🔊 слухай' // the recording has ended: the sentence comes again
+      : S.waiting ? '🗣 твоя черга — повторюй' : S.mine ? '🔊 твій запис' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
     els.reveal.style.display = hidesText() ? '' : 'none';
     els.reveal.disabled = !textHidden();
     els.keys.textContent = keysHint();
     if (playing()) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '▶', 'Слухати');
     els.auto.classList.toggle('flr-on', S.auto && !autoOff());
     els.auto.disabled = autoOff();
+    els.recPause.classList.toggle('flr-on', S.recPause && !recPauseOff());
+    els.recPause.disabled = recPauseOff();
     els.slow.classList.toggle('flr-on', S.slowFirst);
     els.split.classList.toggle('flr-on', S.split);
     els.split.setAttribute('aria-checked', S.split);

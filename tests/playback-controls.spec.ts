@@ -1,4 +1,5 @@
 import { test, expect, type Reader } from './helpers/fixtures';
+import { fakeSound, finishPlayback, log, nowPlaying, settle } from './helpers/sound';
 import type { Page } from '@playwright/test';
 
 const FIRST = '"I\'d love to work there," Alan whispered.';
@@ -6,60 +7,6 @@ const SECOND = '"But I never do well at interviews."';
 
 // Chromium's own fake microphone, for the tests that record for real (the others replace the recorder, see `fakeSound`)
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
-
-/**
- * A microphone, a recorder and a player under the test's control, and one log of everything heard or recorded, in order
- * (`window.__log`): `mic on`, `mic off`, `say <text>`, `play <n>` (n = which recording), `pause <n>`.
- * A recording's data arrives a moment after it is stopped, as in a browser. A playback lasts until it is paused or
- * `finishPlayback`. With `slowMic` the microphone is given only when the test calls `window.__giveMic()`.
- */
-async function fakeSound(page: Page, { slowMic = false } = {}) {
-  await page.addInitScript(slowMic => {
-    const w = window as any, log: string[] = w.__log = [];
-    const synth = window.speechSynthesis as any, speak = synth.speak;
-    synth.speak = (u: any) => { log.push('say ' + u.text); speak.call(synth, u); };
-
-    const stream = () => {
-      let on = true;
-      log.push('mic on');
-      return { getTracks: () => [{ stop() { if (on) { on = false; log.push('mic off'); } } }] };
-    };
-    Object.defineProperty(navigator, 'mediaDevices', { value: {
-      getUserMedia: () => slowMic ? new Promise(res => { w.__giveMic = () => res(stream()); }) : Promise.resolve(stream()),
-    } });
-    // recording n is a playable WAV file of n samples, so a file's size tells which recording it is
-    const wav = (n: number) => {
-      const v = new DataView(new ArrayBuffer(44 + n));
-      [['RIFF', 0], ['WAVE', 8], ['fmt ', 12], ['data', 36]].forEach(([s, at]) => [...s as string].forEach((c, i) => v.setUint8(+at + i, c.charCodeAt(0))));
-      v.setUint32(4, 36 + n, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); v.setUint32(40, n, true);
-      return new Blob([v.buffer]);
-    };
-    let takes = 0;
-    w.MediaRecorder = class {
-      ondataavailable: any; onstop: any; mimeType = 'audio/webm'; state = 'inactive'; take = 0;
-      constructor() { w.__recorder = this; }
-      start() { this.state = 'recording'; this.take = ++takes; }
-      stop() {
-        this.state = 'inactive';
-        setTimeout(() => { this.ondataavailable?.({ data: wav(this.take) }); this.onstop?.(); }, 30);
-      }
-    };
-    const takeOf = new Map<string, number>(), create = URL.createObjectURL;
-    URL.createObjectURL = (b: Blob) => { const url = create.call(URL, b); takeOf.set(url, b.size - 44); return url; };
-    const playing: Set<HTMLMediaElement> = w.__playing = new Set();
-    HTMLMediaElement.prototype.play = function () { playing.add(this); log.push('play ' + takeOf.get(this.src)); return Promise.resolve(); };
-    HTMLMediaElement.prototype.pause = function () { if (playing.delete(this)) log.push('pause ' + takeOf.get(this.src)); };
-  }, slowMic);
-}
-const log = (page: Page) => page.evaluate(() => (window as any).__log as string[]);
-const nowPlaying = (page: Page) => page.evaluate(() => (window as any).__playing.size as number);
-const finishPlayback = (page: Page) => page.evaluate(() => {
-  const playing: Set<HTMLMediaElement> = (window as any).__playing;
-  playing.forEach(a => { playing.delete(a); a.dispatchEvent(new Event('ended')); });
-});
-/** Long enough for a late playback or utterance to show up in the log. */
-const settle = (page: Page) => page.waitForTimeout(300);
 
 async function startRecording(reader: Reader) {
   await reader.page.keyboard.press('m');
