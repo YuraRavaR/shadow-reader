@@ -292,4 +292,15 @@ test.describe('Voice and translation follow the language of the text', () => {
     await page.keyboard.press('Space');
     await expect.poll(() => lastVoice(reader)).toBe('Lesya (Enhanced)');
   });
+
+  test('an app that marks its language only after the text was read: the voice and the direction follow', async ({ reader, page }) => {
+    await reader.open('blog');
+    await reader.runBookmarklet();
+    await reader.openSettings();
+    await expect(reader.settings.locator('[data-a=voice] option:checked')).toHaveText('Zoe (Premium) (en-US)');
+    await markPage(page, 'de');
+    await expect(reader.settings.locator('[data-a=voice] option:checked')).toHaveText('Anna (de-DE)');
+    await page.keyboard.press('Space');
+    await expect.poll(() => lastVoice(reader)).toBe('Anna');
+  });
 });

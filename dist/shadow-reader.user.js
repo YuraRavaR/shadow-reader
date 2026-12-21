@@ -19,7 +19,7 @@
 // ==/UserScript==
 /*
  * Shadow Reader — listen to any text sentence by sentence, repeat it, record yourself,
- * translate words into Ukrainian and collect them for Anki.
+ * translate words into Ukrainian (Ukrainian ones into English) and collect them for Anki.
  * Source of both the userscript and the script the bookmarklet loads (see scripts/build.mjs).
  * Note: the internal "flr" prefix (CSS ids, storage keys) is kept from the first version
  * so that saved settings and words survive updates.
@@ -89,7 +89,7 @@
     slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
     mute: store.get('mute', false), // «Без голосу»: moving to a sentence doesn't speak it (ignored in «Диктант», see silent)
     pause: store.get('pause', 1.5),
-    lang: pageLang(),   // the language of the text being read, decided once for the whole text (see setLang)
+    lang: pageLang(),   // the language of the text being read, decided once for the whole text (see detectLang)
     voiceURI: store.get('voice', ''), // the voice chosen for the site
     otherVoices: store.get('voices', {}), // {language: voice} chosen while reading text that isn't in the page's language
     mode: Object.prototype.hasOwnProperty.call(MODES, savedMode) ? savedMode : 'reading',
@@ -516,7 +516,7 @@
       } finally { scan = null; }
     }
     S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
-    setLang();
+    detectLang();
     if (S.cur >= S.sentences.length) S.cur = 0;
     S.url = address();
     S.posKey = posKey();
@@ -575,8 +575,15 @@
     S.wide = false;
     clearTimeout(rescanTimer); rescanTimer = 0;
   }
+  // an app may mark its new language only after its text was read
+  function langChanged() {
+    const was = S.lang;
+    detectLang();
+    if (S.lang !== was) { S.trFor = -1; update(); }
+  }
   // changes outside the panel and the popup (the panel changes with every update())
   const pageObserver = window.MutationObserver && new MutationObserver(recs => {
+    if (recs.some(r => r.type === 'attributes' && r.target === document.documentElement)) langChanged();
     if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) { watchPage(); if (S.wide) scheduleRescan(); }
   });
 
@@ -609,12 +616,12 @@
     if (S.lang === pageLang()) { S.voiceURI = uri; store.set('voice', uri); }
     else { S.otherVoices[S.lang] = uri; store.set('voices', S.otherVoices); }
   }
-  // the text being read has been replaced: its language, and the voices offered for it
-  function setLang() {
+  // the text being read or the page's language has changed: the text's language, and the voices offered for it
+  function detectLang() {
     S.lang = langOf(S.sentences.map(s => s.text).join(' '));
     renderVoices();
   }
-  function setVoice(u, lang) {
+  function applyVoice(u, lang) {
     const v = voiceFor(lang);
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = lang; }
   }
@@ -681,7 +688,7 @@
   function speakPass(i, rate, after) {
     if (watchPage()) return; // e.g. the normal pass after the slow one, on a page that has just changed
     const u = new SpeechSynthesisUtterance(S.sentences[i].text);
-    setVoice(u, S.lang);
+    applyVoice(u, S.lang);
     u.rate = rate;
     let started = 0;
     u.onstart = () => { started = performance.now(); };
@@ -795,7 +802,7 @@
     unhighlight();
     settle();
     S.sentences = textSentences(text);
-    setLang();
+    detectLang();
     seenSelection = selectionToRead(); // e.g. the text on the page that was copied
     S.clip = true; S.picked = false; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
     resetSentence();
@@ -910,7 +917,7 @@
     if (!synth) return;
     stop();
     const u = new SpeechSynthesisUtterance(text);
-    setVoice(u, langOf(text));
+    applyVoice(u, langOf(text));
     u.rate = Math.min(S.rate, 0.9);
     S.utter = u;
     utterSoon(u);
@@ -1510,7 +1517,7 @@
     const sel = useSelection ? selectionToRead() : '', picked = !!sel && sel !== seenSelection;
     if (picked) hidePop(); // the selection's translation
     if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(useSelection);
-    if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
+    if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang'] });
     if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
     S.collapsed = false; mini.style.display = 'none';
     const opening = panel.style.display === 'none';

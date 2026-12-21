@@ -3,7 +3,7 @@
 [![tests](https://github.com/YuraRavaR/shadow-reader/actions/workflows/tests.yml/badge.svg)](https://github.com/YuraRavaR/shadow-reader/actions/workflows/tests.yml)
 
 Practice a foreign language by **shadowing** any web page: listen to the text one sentence at a time,
-repeat it out loud, record yourself and compare. Translate words into Ukrainian with a double-click and
+repeat it out loud, record yourself and compare. Translate words into Ukrainian (Ukrainian ones into English) with a double-click and
 collect them into a list you can paste into an AI chat to turn into Anki cards.
 
 Built for [Fabulang](https://www.fabulang.com) graded stories, works on any article, blog or documentation page.
