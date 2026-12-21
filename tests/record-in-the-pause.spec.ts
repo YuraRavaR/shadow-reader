@@ -262,6 +262,7 @@ test('the toggle: R on both layouts or its button, remembered; inactive without 
   await openPanel(reader);
   const button = reader.button('recpause');
   await expect(button).toBeDisabled();
+  await expect(reader.keysHint).not.toContainText('R —');
   await page.keyboard.press('r');
   await page.keyboard.press('a');
   await expect(button).toBeEnabled();

@@ -1541,7 +1541,7 @@
     { keys: ['arrowleft'], run: prev, hint: '← → — речення' },
     { keys: ['arrowright'], run: next },
     { keys: ['a', 'ф'], run: toggleAuto, hint: () => !autoOff() && 'A — авто-пауза' },
-    { keys: ['r', 'к'], run: toggleRecPause, hint: () => !autoOff() && 'R — запис у паузі' },
+    { keys: ['r', 'к'], run: toggleRecPause, hint: () => !recPauseOff() && 'R — запис у паузі' },
     { keys: ['s', 'і'], run: toggleSlow, hint: 'S — спершу повільно' },
     { keys: ['n', 'т'], run: toggleMute, hint: () => !dictating() && 'N — без голосу' },
     { keys: ['m', 'ь'], run: toggleRec, hint: 'M — запис' },
