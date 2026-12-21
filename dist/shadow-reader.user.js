@@ -43,8 +43,30 @@
 
   const synth = window.speechSynthesis;
   const IS_FABULANG = /(^|\.)fabulang\.com$/.test(location.hostname);
-  const seg2 = location.pathname.split('/').filter(Boolean)[1] || '';
-  const LANG = ((IS_FABULANG && /^[a-z]{2}$/.test(seg2)) ? seg2 : (document.documentElement.lang || 'en')).slice(0, 2).toLowerCase();
+  // the page's language as it marks it: `lang`, or on Fabulang the one in the address; read when needed, as a
+  // single-page app may set it after loading
+  function pageTag() {
+    const seg2 = location.pathname.split('/').filter(Boolean)[1] || '';
+    return IS_FABULANG && /^[a-z]{2}$/.test(seg2) ? seg2 : document.documentElement.lang || 'en';
+  }
+  const pageLang = () => pageTag().slice(0, 2).toLowerCase();
+  // the script a language is written in: 'Latn', 'Cyrl', 'Jpan', …; an unknown language counts as Latin
+  function scriptOf(tag) {
+    for (const t of [tag.replace(/_/g, '-'), tag.slice(0, 2)]) {
+      try { const s = new Intl.Locale(t).maximize().script; if (s) return s; } catch (e) {} // e.g. lang="en_US", "x"
+    }
+    return 'Latn';
+  }
+  // The language of a text: the page's, unless the text's alphabet contradicts it. Mostly Latin letters on a page in a
+  // Cyrillic language are English, mostly Cyrillic ones on a page in a Latin-script language are Ukrainian. By the
+  // alphabet only: German on an English page isn't recognised.
+  function langOf(text) {
+    const latin = (text.match(/\p{Script=Latin}/gu) || []).length, cyrillic = (text.match(/\p{Script=Cyrillic}/gu) || []).length;
+    const script = scriptOf(pageTag());
+    if (latin > cyrillic && script === 'Cyrl') return 'en';
+    if (cyrillic > latin && script === 'Latn') return 'uk';
+    return pageLang();
+  }
 
   // practice modes (the `mode` setting); `hides` = the sentence is hidden in the panel, blurred on the page and
   // its translation held back until revealed with 👁 / V; `dictation` = type what you heard, then compare (V gives up).
@@ -67,9 +89,10 @@
     slowFirst: store.get('slowFirst', false), // «Спершу повільно»: each sentence at SLOW_RATE first, then at `rate`
     mute: store.get('mute', false), // «Без голосу»: moving to a sentence doesn't speak it (ignored in «Диктант», see silent)
     pause: store.get('pause', 1.5),
-    voiceURI: store.get('voice', ''),
+    lang: pageLang(),   // the language of the text being read, decided once for the whole text (see setLang)
+    voiceURI: store.get('voice', ''), // the voice chosen for the site
+    otherVoices: store.get('voices', {}), // {language: voice} chosen while reading text that isn't in the page's language
     mode: Object.prototype.hasOwnProperty.call(MODES, savedMode) ? savedMode : 'reading',
-    voices: [],
     speaking: false,
     waiting: false,
     utter: null,
@@ -77,7 +100,8 @@
     url: null,
     recording: false, recUrl: null, // «Записати себе»: the microphone is on; the last recording (see toggleRec)
     mine: null,         // «Мій запис»: the Audio playing it, null when it isn't
-    showTr: store.get('showTr', false), trFor: -1,
+    showTr: store.get('showTr', false), trFor: -1, // T; the sentence whose translation is shown or asked for
+    trFailed: false,    // …and couldn't be fetched: tried again when the sentence is played or moved to (see select)
     layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
     section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
     clip: false,        // the text isn't the page's own: from the clipboard («З буфера») or a selection; its position isn't saved
@@ -118,7 +142,7 @@
     const text = flat.replace(NOTE_MARKER, m => ' '.repeat(m.length));
     let segs = [];
     if (window.Intl && Intl.Segmenter) {
-      for (const s of new Intl.Segmenter(LANG, { granularity: 'sentence' }).segment(text)) segs.push({ s: s.index, e: s.index + s.segment.length });
+      for (const s of new Intl.Segmenter(pageLang(), { granularity: 'sentence' }).segment(text)) segs.push({ s: s.index, e: s.index + s.segment.length });
     } else {
       const re = /[^.!?…]+(?:[.!?…]+["'”’»)]*|$)\s*/g; let m;
       while ((m = re.exec(text)) && m[0]) segs.push({ s: m.index, e: m.index + m[0].length });
@@ -492,6 +516,7 @@
       } finally { scan = null; }
     }
     S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
+    setLang();
     if (S.cur >= S.sentences.length) S.cur = 0;
     S.url = address();
     S.posKey = posKey();
@@ -558,7 +583,6 @@
   // ---------- voices ----------
   function scoreVoice(v) {
     let s = 0;
-    if (v.lang.toLowerCase().startsWith(LANG)) s += 100;
     if (/premium/i.test(v.name)) s += 30;
     if (/enhanced|natural|neural/i.test(v.name)) s += 20;
     if (/google/i.test(v.name)) s += 10;
@@ -568,15 +592,31 @@
   }
   // macOS novelty voices: no use for shadowing, so never offered (a saved one falls back to the default)
   const NOVELTY_VOICES = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)$/i;
-  function loadVoices() {
+  // the voices that speak a language, the best first; all of them if none does
+  function voicesFor(lang) {
     const all = (synth ? synth.getVoices() : []).filter(v => !NOVELTY_VOICES.test(v.name));
-    let vs = all.filter(v => v.lang.toLowerCase().startsWith(LANG));
-    if (!vs.length) vs = all;
-    S.voices = vs.sort((a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name));
+    const vs = all.filter(v => v.lang.toLowerCase().startsWith(lang));
+    return (vs.length ? vs : all).sort((a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name));
+  }
+  // the voice that reads a language: the one chosen by hand if it is among that language's voices, else the best one
+  function voiceFor(lang) {
+    const vs = voicesFor(lang), chosen = uri => uri && vs.find(v => v.voiceURI === uri);
+    return lang !== pageLang() && chosen(S.otherVoices[lang]) || chosen(S.voiceURI) || vs[0] || null;
+  }
+  // a voice chosen in «Налаштування» is for the language being read: with text in another language than the page's,
+  // the voice chosen for the page's own language stays
+  function chooseVoice(uri) {
+    if (S.lang === pageLang()) { S.voiceURI = uri; store.set('voice', uri); }
+    else { S.otherVoices[S.lang] = uri; store.set('voices', S.otherVoices); }
+  }
+  // the text being read has been replaced: its language, and the voices offered for it
+  function setLang() {
+    S.lang = langOf(S.sentences.map(s => s.text).join(' '));
     renderVoices();
   }
-  function currentVoice() {
-    return S.voices.find(v => v.voiceURI === S.voiceURI) || S.voices[0] || null;
+  function setVoice(u, lang) {
+    const v = voiceFor(lang);
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = lang; }
   }
 
   // ---------- playback ----------
@@ -605,6 +645,7 @@
     if (i !== S.cur) resetSentence();
     S.cur = i;
     S.note = '';
+    if (S.trFailed) S.trFor = -1; // the next update() asks again, once
     if (!S.clip) store.set(S.posKey, i); // never under another page's address
     return i;
   }
@@ -640,8 +681,7 @@
   function speakPass(i, rate, after) {
     if (watchPage()) return; // e.g. the normal pass after the slow one, on a page that has just changed
     const u = new SpeechSynthesisUtterance(S.sentences[i].text);
-    const v = currentVoice();
-    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
+    setVoice(u, S.lang);
     u.rate = rate;
     let started = 0;
     u.onstart = () => { started = performance.now(); };
@@ -755,6 +795,7 @@
     unhighlight();
     settle();
     S.sentences = textSentences(text);
+    setLang();
     seenSelection = selectionToRead(); // e.g. the text on the page that was copied
     S.clip = true; S.picked = false; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
     resetSentence();
@@ -826,8 +867,8 @@
     update();
   }
 
-  // ---------- translation (selected word -> Ukrainian) ----------
-  const TARGET = 'uk';
+  // ---------- translation (a selected word, the sentence) ----------
+  const targetOf = lang => lang === 'uk' ? 'en' : 'uk'; // Ukrainian into English, everything else into Ukrainian
   const trCache = new Map();
   function httpGetJSON(url) {
     if (typeof GM_xmlhttpRequest === 'function') {
@@ -839,12 +880,15 @@
     }
     return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
-  async function translate(text) {
-    const key = text.toLowerCase();
+  // lang: the language of the text (the sentence: of the whole text being read, so not detected again)
+  async function translate(text, lang = langOf(text)) {
+    const target = targetOf(lang), key = lang + ' ' + text.toLowerCase();
     if (trCache.has(key)) return trCache.get(key);
     let result;
     try {
-      const j = await httpGetJSON('https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + (IS_FABULANG ? LANG : 'auto') + '&tl=' + TARGET +
+      // Google detects the language itself, except where it is known: on Fabulang, and Ukrainian (not taken for Russian)
+      const sl = IS_FABULANG || lang === 'uk' ? lang : 'auto';
+      const j = await httpGetJSON('https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + sl + '&tl=' + target +
         '&dt=t&dt=bd&q=' + encodeURIComponent(text));
       result = {
         main: (j[0] || []).map(x => x && x[0]).filter(Boolean).join(''),
@@ -852,7 +896,7 @@
       };
     } catch (e) {
       // fallback: MyMemory
-      const j = await httpGetJSON('https://api.mymemory.translated.net/get?langpair=' + LANG + '|' + TARGET + '&q=' + encodeURIComponent(text));
+      const j = await httpGetJSON('https://api.mymemory.translated.net/get?langpair=' + lang + '|' + target + '&q=' + encodeURIComponent(text));
       result = { main: (j.responseData && j.responseData.translatedText) || '', dict: [] };
     }
     if (!result.main) throw new Error('порожня відповідь');
@@ -866,8 +910,7 @@
     if (!synth) return;
     stop();
     const u = new SpeechSynthesisUtterance(text);
-    const v = currentVoice();
-    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
+    setVoice(u, langOf(text));
     u.rate = Math.min(S.rate, 0.9);
     S.utter = u;
     utterSoon(u);
@@ -973,16 +1016,18 @@
   }
 
   // sentence translation shown in the panel
+  let trReq = 0; // an answer to an earlier request (another sentence, a text that was replaced) is dropped
   function updateSentenceTr() {
     if (!els.tr) return;
     const show = S.showTr && S.sentences.length && !textHidden();
     els.tr.style.display = show ? '' : 'none';
     if (!show || S.trFor === S.cur) return;
-    const i = S.cur; S.trFor = i;
+    const my = ++trReq;
+    S.trFor = S.cur; S.trFailed = false;
     els.tr.textContent = '…';
-    translate(S.sentences[i].text)
-      .then(r => { if (S.trFor === i) els.tr.textContent = r.main; })
-      .catch(e => { if (S.trFor === i) els.tr.textContent = 'Не вдалося перекласти (' + e.message + ').'; });
+    translate(S.sentences[S.cur].text, S.lang)
+      .then(r => { if (my === trReq) els.tr.textContent = r.main; })
+      .catch(e => { if (my === trReq) { S.trFailed = true; els.tr.textContent = 'Не вдалося перекласти (' + e.message + ').'; } });
   }
   function toggleTr() { S.showTr = !S.showTr; store.set('showTr', S.showTr); S.trFor = -1; update(); }
 
@@ -1204,7 +1249,7 @@
         <button data-a="mute" title="Без голосу: перехід між реченнями без озвучки (N)">🔇</button>
         <button data-a="rec" title="Записати себе (M)"></button>
         <button data-a="mine" title="Прослухати свій запис (P)">▶<span class="flr-lbl"> Мій запис</span></button>
-        <button data-a="tr" title="Показувати переклад речення українською (T)">🇺🇦<span class="flr-lbl"> Переклад</span></button>
+        <button data-a="tr"></button>
         <button data-a="list" title="Збережені слова (L)"></button>
         <button data-a="clip" title="Читати скопійований текст (C): для тексту, який програма не бачить на сторінці">📋<span class="flr-lbl"> З буфера</span></button>
         <button data-a="settings" title="Налаштування (O)">⚙</button>
@@ -1269,7 +1314,7 @@
       else if (e.key === 'Enter') { e.preventDefault(); useText(els.paste.value); }
     });
     els.mode.addEventListener('change', () => setMode(els.mode.value));
-    els.voice.addEventListener('change', () => { S.voiceURI = els.voice.value; store.set('voice', S.voiceURI); playCur(); els.voice.blur(); });
+    els.voice.addEventListener('change', () => { chooseVoice(els.voice.value); playCur(); els.voice.blur(); });
     els.rate.addEventListener('input', () => { S.rate = +els.rate.value; store.set('rate', S.rate); update(); });
     els.rate.addEventListener('change', () => { playCur(); els.rate.blur(); });
     els.pause.addEventListener('input', () => { S.pause = +els.pause.value; store.set('pause', S.pause); update(); });
@@ -1316,7 +1361,7 @@
     if (window.navigation) navigation.addEventListener('currententrychange', watchPage); // also History API changes
     initLayout();
 
-    if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices); }
+    if (synth) { renderVoices(); synth.addEventListener ? synth.addEventListener('voiceschanged', renderVoices) : (synth.onvoiceschanged = renderVoices); }
   }
 
   let lastEsc = 0;
@@ -1390,13 +1435,14 @@
 
   function renderVoices() {
     if (!els.voice) return;
-    els.voice.innerHTML = '';
-    S.voices.forEach(v => {
+    const options = voicesFor(S.lang).map(v => {
       const o = document.createElement('option');
       o.value = v.voiceURI; o.textContent = `${v.name} (${v.lang})`;
-      els.voice.appendChild(o);
+      return o;
     });
-    const v = currentVoice(); if (v) els.voice.value = v.voiceURI;
+    // the same list is left alone: the page may be read again while the learner has it open
+    if (options.map(o => o.value).join('\n') !== [...els.voice.options].map(o => o.value).join('\n')) els.voice.replaceChildren(...options);
+    const v = voiceFor(S.lang); if (v) els.voice.value = v.voiceURI;
   }
 
   function update() {
@@ -1431,6 +1477,9 @@
     els.rateV.textContent = S.rate.toFixed(2) + '×';
     els.pauseV.textContent = S.pause + '×';
     els.trBtn.classList.toggle('flr-on', S.showTr);
+    const intoEn = targetOf(S.lang) === 'en';
+    setLabel(els.trBtn, intoEn ? '🇬🇧' : '🇺🇦', 'Переклад');
+    els.trBtn.title = `Показувати переклад речення ${intoEn ? 'англійською' : 'українською'} (T)`;
     els.settings.style.display = S.section === 'settings' ? '' : 'none';
     els.settingsBtn.classList.toggle('flr-on', S.section === 'settings');
     renderList();

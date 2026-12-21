@@ -62,7 +62,11 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   one again from the start. While it plays the main button reads «Стоп», and that button, `Space`, `Esc`, moving to
   another sentence, closing or collapsing the panel stop it. The same actions end a recording in progress without playing
   it (`P` plays it later): nothing is spoken while the microphone is on.
-- **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
+- **Translate** — double-click a word (or select a phrase) for its translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
+  Ukrainian text is translated into English, everything else into Ukrainian. The direction for `T` follows the text being
+  read (the button shows 🇬🇧 or 🇺🇦); for a selected word or phrase it is decided separately, so a Ukrainian word in an
+  English text is translated into English and pronounced by a Ukrainian voice.
+  If a sentence couldn't be translated, playing it again or coming back to it tries again.
   A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
   field's sentence; password fields are never read or translated.
   Words in the panel translate too: the sentence the panel shows (also text read «З буфера», which isn't on the page)
@@ -72,8 +76,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   open the popup.
 - **Text from the clipboard** (📋 «З буфера» / `C`) — for text the app can't see on the page, such as a test case in a
   Jira app, which is another site's iframe: copy it there (`Ctrl+C`) and press «З буфера». The copied text replaces the
-  current one and is read sentence by sentence from the start, in the page's language; «T», «Без тексту» and «Диктант»
-  work as usual, nothing is highlighted on the page, and the article's saved position is kept. It stays until the next
+  current one and is read sentence by sentence from the start, in its own language (see Voices); «T», «Без тексту»
+  and «Диктант» work as usual, nothing is highlighted on the page, and the article's saved position is kept. It stays until the next
   «З буфера» or until the page's address changes. Chrome asks once per site to allow reading the clipboard; if that is
   refused, a field appears in the panel to paste into (`Ctrl+V`; `Esc` hides it).
 - **A selection** — select more than a few words on the page and press the bookmarklet, with the panel open, closed or
@@ -122,9 +126,14 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   «З буфера»). Only the comments on the page when the panel opens are read; later ones come in after moving to another
   issue and back, which the open panel follows.
 - **Voices** — uses the browser's speech engine; pick any installed voice and speed in «Налаштування». The best voice
-  for the page's language is the default. macOS novelty voices (Albert, Bad News, Bahh, Bells, Boing, Bubbles, Cellos,
-  Good News, Jester, Organ, Superstar, Trinoids, Whisper, Wobble, Zarvox) are left out of the list; if one was saved
-  for the site, the default voice is used instead.
+  for the language of the text is the default, and the list offers that language's voices. The language is the page's,
+  unless the alphabet of the text says otherwise: mostly Latin letters on a page in a Cyrillic language are read as
+  English, mostly Cyrillic letters on a page in a Latin-script language as Ukrainian (German text on an English page
+  isn't recognised). It is decided once for the whole text: the page, a selection or «З буфера». A voice chosen for a
+  text in another language than the page's is remembered separately, so the voice chosen for the page's language stays.
+  macOS novelty voices (Albert, Bad News, Bahh, Bells, Boing, Bubbles, Cellos, Good News, Jester, Organ, Superstar,
+  Trinoids, Whisper, Wobble, Zarvox) are left out of the list; if one was saved for the site, the default voice is used
+  instead.
 
 No accounts and no servers: text-to-speech runs in the browser, translation uses Google Translate (with MyMemory as a fallback).
 

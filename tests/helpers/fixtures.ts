@@ -57,11 +57,13 @@ export const URLS = {
   comments: 'https://forum.example.com/item?id=1',
   /** An article whose paragraphs, menu, captions and footer are all plain `div`s. */
   divs: 'https://magazine.example.com/the-night-train',
+  /** A Ukrainian article on a page marked `lang="uk"`, with one English name in it. */
+  ukrainian: 'https://magazine.example.com.ua/nichnyi-potiah',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html', transcript: 'transcript.html', essay: 'essay.html', comments: 'comments.html', divs: 'divs.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html', transcript: 'transcript.html', essay: 'essay.html', comments: 'comments.html', divs: 'divs.html', ukrainian: 'ukrainian.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 
@@ -69,16 +71,20 @@ export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
  * Browser APIs the script depends on are replaced with fakes:
  * - speechSynthesis logs every utterance it is given (text, voice, rate) and "finishes" each one after 200 ms;
  *   its voices are Samantha, Zoe (Premium) and Thomas, or `window.__voices` when a spec sets it (see `withVoices`);
- * - fetch answers like Google Translate (or MyMemory when window.__googleDown is set).
+ * - fetch answers like Google Translate (or MyMemory when window.__googleDown is set; both fail with
+ *   window.__translationDown) with the target language and the text, e.g. `[uk] word`, and logs every request.
  */
 /** One utterance as the fake speech engine logged it. */
 export type Utterance = { text: string; voice?: string; rate: number };
+/** One translation request: the languages the app asked for (`auto`: Google detects it) and the text. */
+export type TranslationRequest = { api: 'google' | 'mymemory'; from: string; to: string; text: string };
 /** One voice of the fake speech engine. */
 export type FakeVoice = { name: string; lang: string; voiceURI: string };
 
 const MOCKS = () => {
   const w = window as any;
   w.__utterances = [] as Utterance[];
+  w.__translations = [] as TranslationRequest[];
   const voices: FakeVoice[] = [
     { name: 'Samantha', lang: 'en-US', voiceURI: 'samantha' },
     { name: 'Zoe (Premium)', lang: 'en-US', voiceURI: 'zoe' },
@@ -97,11 +103,15 @@ const MOCKS = () => {
   });
   w.SpeechSynthesisUtterance = function (this: any, text: string) { this.text = text; };
   w.fetch = async (url: string) => {
-    const q = decodeURIComponent(url.split('q=')[1] ?? '');
-    if (url.includes('translate.googleapis.com')) {
+    const q = decodeURIComponent(url.split('q=')[1] ?? ''), params = new URL(url).searchParams;
+    const google = url.includes('translate.googleapis.com');
+    const [from, to] = google ? [params.get('sl')!, params.get('tl')!] : params.get('langpair')!.split('|');
+    w.__translations.push({ api: google ? 'google' : 'mymemory', from, to, text: q });
+    if (w.__translationDown) return { ok: false, status: 503, json: async () => ({}) };
+    if (google) {
       if (w.__googleDown) return { ok: false, status: 429, json: async () => ({}) };
       const dict = q.includes(' ') ? null : [['verb', ['шепотіти', 'прошепотіти']], ['noun', ['шепіт']]];
-      return { ok: true, json: async () => [[[`[uk] ${q}`, q]], dict] };
+      return { ok: true, json: async () => [[[`[${to}] ${q}`, q]], dict] };
     }
     return { ok: true, json: async () => ({ responseData: { translatedText: `[mm] ${q}` } }) };
   };
@@ -166,6 +176,8 @@ export class Reader {
   sentences() { return this.page.evaluate(() => (window as any).__flr._state.sentences.map((s: any) => s.text) as string[]); }
   /** Every utterance given to the speech engine so far, in order: text, voice and rate. */
   utterances() { return this.page.evaluate(() => (window as any).__utterances as Utterance[]); }
+  /** Every translation request so far, in order: the API, the language pair and the text. */
+  translations() { return this.page.evaluate(() => (window as any).__translations as TranslationRequest[]); }
   /** The texts of every utterance so far, in order. */
   async spoken() { return (await this.utterances()).map(u => u.text); }
   /** Moves the speed slider to `rate` (the panel replays the current sentence, as after a real drag). */
