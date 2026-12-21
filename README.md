@@ -53,6 +53,15 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
   starts with an empty field.
 - **Auto-pause mode** (`A`) — keeps reading on its own and leaves a pause after each sentence (length is adjustable).
+- **«Запис у паузі»** (⏺ / `R`) — hands-free shadowing with your own voice. With auto-pause on, each sentence goes: the
+  sentence, the pause while you are recorded, the sentence again, your recording, the next sentence. The panel's state
+  line says when to listen, when it records and when your recording plays. The pause has its usual length, counted from
+  the moment the microphone is on; the microphone is on only then, never while the app speaks. With 🐢 on, only the first
+  reading is slow. `Space`, `Esc`, a move, another mode, collapsing or closing the panel end it and turn the microphone
+  off; turning only ⏺ off leaves auto-pause running. Only the last recording is kept (`P` plays it), and nothing is
+  saved or sent anywhere. If the microphone isn't allowed, the panel says so, ⏺ turns off and auto-pause goes on without
+  recording. On the last sentence all the steps run, then the panel says «Кінець тексту». Remembered for the site; the
+  button is inactive while auto-pause is off, in «Диктант» and with «Без голосу».
 - **«Спершу повільно»** (🐢 / `S`) — every time a sentence plays (`Space`, arrows, a click on a sentence, auto-pause,
   `Tab` in «Диктант») you hear it at 0.7× first and then, after a short pause, at the speed set on the slider. With the
   slider at 0.7× or lower the sentence is spoken once. Stopping or moving to another sentence before the normal pass
@@ -171,6 +180,7 @@ later gets the keys as usual.
 | `Enter` / `Enter` | in the «Диктант» field: check / next sentence |
 | `Tab` | in the «Диктант» field: play the sentence again |
 | `A` | auto-pause mode on/off |
+| `R` | «Запис у паузі» on/off: auto-pause records you, then plays the sentence and your recording |
 | `S` | «Спершу повільно» on/off: each sentence at 0.7×, then at your speed |
 | `N` | «Без голосу» on/off: move between sentences without speaking them |
 | `M` / `P` | record yourself, again to end and listen / play your recording from the start |

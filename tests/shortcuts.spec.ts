@@ -96,9 +96,9 @@ test('the whole hint line in each mode, and with «Без голосу»', async
   await reader.runBookmarklet();
   const click = 'клік по реченню — почати з нього';
   const rest = 'подвійний клік / виділення — переклад слова · L — мої слова · C — текст з буфера · O — налаштування · H — згорнути';
-  await expect(reader.keysHint).toHaveText(`Пробіл — слухати/повторити · ← → — речення · A — авто-пауза · S — спершу повільно · N — без голосу · M — запис · P — мій запис · T — переклад речення · ${click} · ${rest}`);
+  await expect(reader.keysHint).toHaveText(`Пробіл — слухати/повторити · ← → — речення · A — авто-пауза · R — запис у паузі · S — спершу повільно · N — без голосу · M — запис · P — мій запис · T — переклад речення · ${click} · ${rest}`);
   await reader.setMode('Без тексту');
-  await expect(reader.keysHint).toHaveText(`Пробіл — слухати/повторити · V — показати текст · ← → — речення · A — авто-пауза · S — спершу повільно · N — без голосу · M — запис · P — мій запис · T — переклад речення · ${click} · ${rest}`);
+  await expect(reader.keysHint).toHaveText(`Пробіл — слухати/повторити · V — показати текст · ← → — речення · A — авто-пауза · R — запис у паузі · S — спершу повільно · N — без голосу · M — запис · P — мій запис · T — переклад речення · ${click} · ${rest}`);
   await page.keyboard.press('n');
   await expect(reader.keysHint).toHaveText(`Пробіл — слухати/повторити · V — показати текст · ← → — речення · S — спершу повільно · N — без голосу · M — запис · P — мій запис · T — переклад речення · клік по реченню — перейти до нього · ${rest}`);
   await reader.setMode('Диктант');
