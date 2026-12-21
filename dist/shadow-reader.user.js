@@ -821,6 +821,7 @@
   function reveal() { if (!textHidden()) return; if (dictating()) return checkDictation(); S.revealed = true; update(); }
   // nothing is remembered per sentence: hidden again, and an empty field in «Диктант»
   function resetSentence() {
+    if (S.result) hidePop(); // a word of the sentence that was checked
     S.revealed = false;
     S.result = null;
     if (els.input) els.input.value = '';
@@ -875,6 +876,16 @@
     }
     flush();
     return out;
+  }
+  // the result line. A missed or misspelled word opens the popup on a click (onResultClick), with its correct form;
+  // like a selection, it needs a letter ("5" has nothing to translate)
+  function resultHTML(result) {
+    return result.map(r => {
+      const learn = r.kind === 'typo' ? r.fix : r.kind === 'missing' ? r.word : '';
+      const attrs = /\p{L}/u.test(learn) ? ` data-word="${esc(learn)}" title="Клік — переклад: ${esc(learn)}"` : '';
+      return `<span class="flr-w flr-${r.kind}"${attrs}>` + (r.kind === 'typo'
+        ? `<span class="flr-bad">${esc(r.word)}</span> <span class="flr-fix">${esc(r.fix)}</span>` : esc(r.word)) + '</span>';
+    }).join(' ');
   }
   // 👁 / V / Enter in «Диктант»: compare what is typed so far and reveal the sentence; the field keeps focus for the next Enter
   function checkDictation() {
@@ -1073,16 +1084,20 @@
   }
 
   let pop = null, popReq = 0;
+  let popWord = null; // the word of the «Диктант» result the popup was opened from: after it the cursor is back in the field
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   function hidePop() { if (pop) pop.style.display = 'none'; popReq++; }
-  function showPop(text, rect, ctx) {
+  function showPop(text, rect, ctx, resultWord = null) {
     ensureStyle();
+    popWord = resultWord;
     if (!pop) {
       pop = h('div', { id: 'flr-pop' });
       document.body.appendChild(pop);
       pop.addEventListener('mousedown', e => e.stopPropagation());
       pop.addEventListener('click', e => {
-        const b = e.target.closest('button'); if (!b) return;
+        const b = e.target.closest('button');
+        if (popWord && (b || !selecting())) els.input.focus();
+        if (!b) return;
         if (b.dataset.a === 'say') speakText(pop.dataset.text);
         if (b.dataset.a === 'close') hidePop();
         if (b.dataset.a === 'save') { saveWord(pop.dataset.text, pop.dataset.tr || '', pop.dataset.ctx || ''); renderSaveBtn(); }
@@ -1165,9 +1180,35 @@
       else showPop(text, range.getBoundingClientRect(), fromPanel ? cap(S.sentences[S.cur].whole.text) : contextOf(sel));
     }, 10);
   }
+  const selecting = () => !!String(window.getSelection() || '').trim();
+  const resultWordAt = e => e.target.closest && e.target.closest('.flr-result [data-word]');
+  // a click on a missed or misspelled word of the «Диктант» result. The rest of a double-click leaves the popup as it is
+  function onResultClick(e) {
+    const w = resultWordAt(e);
+    if (!w) return;
+    els.input.focus();
+    if (popupOpen() && popWord === w) return;
+    showPop(w.dataset.word, w.getBoundingClientRect(), cap(S.sentences[S.cur].whole.text), w);
+  }
+  // a click outside closed a popup opened from the result: the cursor goes back to the field once the click is over,
+  // unless the click selected text or went to another control
+  function backToField() {
+    document.addEventListener('mouseup', () => setTimeout(() => {
+      const el = document.activeElement;
+      if (selecting() || el && (el.isContentEditable || el.matches('input,textarea,select,button,a,iframe'))) return;
+      els.input.focus();
+    }), { once: true, capture: true });
+  }
   function initTranslator() {
     document.addEventListener('mouseup', onMouseUp);
-    document.addEventListener('mousedown', e => { if (!(e.target.closest && e.target.closest('#flr-pop'))) hidePop(); });
+    document.addEventListener('mousedown', e => {
+      if (e.target.closest && e.target.closest('#flr-pop')) return;
+      if (popupOpen() && popWord) {
+        if (popWord === resultWordAt(e)) return;
+        backToField();
+      }
+      hidePop();
+    });
     window.addEventListener('scroll', hidePop, { passive: true });
   }
 
@@ -1345,6 +1386,7 @@
   #flr-panel .flr-missing{color:#8b949e;text-decoration:line-through}
   #flr-panel .flr-extra,#flr-panel .flr-bad{color:#f85149}
   #flr-panel .flr-fix{color:#e6edf3;text-decoration:underline #3fb950}
+  #flr-panel .flr-result [data-word]{cursor:pointer}
   #flr-panel .flr-orig{color:#9aa4b2;font-size:14.5px;margin-top:4px}
   #flr-panel .flr-dict{margin-bottom:10px}
   #flr-panel .flr-tr{font-size:14.5px;color:#9ecbff;margin:-4px 0 10px}
@@ -1466,10 +1508,12 @@
     });
     els.input.addEventListener('keydown', e => {
       if (e.isComposing || e.keyCode === 229) return; // Enter that ends an IME composition (229: Safari)
-      if (e.key === 'Enter') { e.preventDefault(); if (!S.result) checkDictation(); else next(); } // on the last sentence: «Кінець тексту»
+      if (e.key === 'Enter') { e.preventDefault(); if (!S.result) checkDictation(); else { hidePop(); next(); } } // on the last sentence: «Кінець тексту»
       else if (e.key === 'Tab') { e.preventDefault(); playCur(); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); els.input.blur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (popupOpen()) hidePop(); else els.input.blur(); }
     });
+    els.result.addEventListener('mousedown', e => { if (resultWordAt(e)) e.preventDefault(); }); // no selection; the field keeps the cursor
+    els.result.addEventListener('click', onResultClick);
     els.paste.addEventListener('paste', e => { e.preventDefault(); useText(e.clipboardData ? e.clipboardData.getData('text/plain') : ''); });
     els.paste.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidePaste(); }
@@ -1553,7 +1597,7 @@
     { keys: ['c', 'с'], run: fromClipboard, hint: 'C — текст з буфера' },
     { keys: ['o', 'щ'], run: toggleSettings, hint: 'O — налаштування' },
     { keys: ['h', 'р'], run: () => S.collapsed ? expand() : collapse(), folded: true, hint: 'H — згорнути' },
-    { keys: ['escape'], run: hidePop, when: popupOpen, folded: true },
+    { keys: ['escape'], run: () => { hidePop(); if (popWord) els.input.focus(); }, when: popupOpen, folded: true },
     { keys: ['escape'], run: toggleSettings, when: () => S.section === 'settings' },
     { keys: ['escape'], run: () => { const n = Date.now(); (n - lastEsc < 600) ? close() : stop(); lastEsc = n; } }
   ];
@@ -1610,6 +1654,7 @@
     const v = voiceFor(S.lang); if (v) els.voice.value = v.voiceURI;
   }
 
+  let shownResult = null; // the S.result the panel shows
   function update() {
     if (!panel) return;
     const n = S.sentences.length;
@@ -1621,9 +1666,10 @@
     els.text.style.display = dictating() && n ? 'none' : '';
     els.dict.style.display = dictating() && n ? '' : 'none';
     els.result.style.display = els.orig.style.display = S.result ? '' : 'none';
-    els.result.innerHTML = (S.result || []).map(r => r.kind === 'typo'
-      ? `<span class="flr-w flr-typo"><span class="flr-bad">${esc(r.word)}</span> <span class="flr-fix">${esc(r.fix)}</span></span>`
-      : `<span class="flr-w flr-${r.kind}">${esc(r.word)}</span>`).join(' ');
+    if (shownResult !== S.result) { // only a new result: an update() in the middle of a click must not replace the word under it
+      shownResult = S.result;
+      els.result.innerHTML = resultHTML(S.result || []);
+    }
     els.orig.textContent = S.result ? S.sentences[S.cur].text : '';
     els.input.readOnly = !!S.result; // the next Enter moves on
     els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : S.seeking ? '' : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
