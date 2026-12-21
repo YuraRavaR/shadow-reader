@@ -45,7 +45,9 @@ mine: null,         // «Мій запис»: the Audio playing it, null when it
 showTr: store.get('showTr', false), trFor: -1,
 layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
 section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
-clip: false,        // the text came from the clipboard («З буфера»): not on the page, its position isn't saved
+clip: false,        // the text isn't the page's own: from the clipboard («З буфера») or a selection; its position isn't saved
+picked: false,      // …it is a selection
+wide: false,        // found by the wider search (wideBlocks) and not started yet: ordinary paragraphs may still come
 seeking: false,     // the text read so far left the page; the new one is read once the page stops changing
 note: '',           // a one-off message under the sentence (e.g. the clipboard had no text)
 follow: false,      // scroll the page to the current sentence at the next update(), after a move without speech
@@ -105,9 +107,10 @@ function splitSentences(text) {
 return sentenceRanges(text).map(r => sentenceText(text.slice(r.s, r.e)));
 }
 const BLOCKS = 'p,li,blockquote,dd,dt,figcaption,h1,h2,h3,h4,h5,h6';
+const MARKED = '[data-flr-block]'; // any other element that holds text of its own (see wideBlocks)
+const OWN_UI = '#flr-panel,#flr-pop,#flr-launch,#flr-mini';
 const EXCL = 'nav,aside,form,pre,button,select,textarea,script,style,noscript,svg,math,table,header,footer,' +
-'[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' +
-'#flr-panel,#flr-pop,#flr-launch,#flr-mini';
+'[role=navigation],[role=banner],[role=contentinfo],[role=complementary],[role=search],[aria-hidden=true],[hidden],' + OWN_UI;
 const visible = el => el.getClientRects().length > 0;
 const linkDensity = el => {
 const t = el.textContent.trim().length || 1;
@@ -144,7 +147,7 @@ return headings.find((h, i) => END_HEADING.test(headingText(h)) &&
 headings.slice(i + 1).every(n => level(n) > level(h) || END_HEADING.test(headingText(n)))) || null;
 }
 const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); // b comes after a
-let scan = null; // {hidden: Map element → boolean, text: Map block → its text nodes} while the page is being read
+let scan = null; // {hidden: Map element → boolean, text: Map block → ownText, data: Map table → boolean} while the page is being read
 function unseen(el) {
 if (scan && scan.hidden.has(el)) return scan.hidden.get(el);
 const cs = getComputedStyle(el), r = el.getBoundingClientRect();
@@ -190,6 +193,14 @@ return root && !b.closest(EDITOR) && !excluded(b, root, JIRA_EXCL) && worthReadi
 });
 }
 function findBlocks() {
+const blocks = ordinaryBlocks();
+if (IS_FABULANG || document.querySelector(JIRA_DESC) || blocks.some(b => !/^H\d$/.test(b.tagName))) return blocks;
+const wide = wideBlocks(); // no text, or headings only
+if (!wide.length) return blocks;
+const title = blocks.find(b => b.tagName === 'H1' && follows(b, wide[0]));
+return title && !wide.includes(title) ? [title, ...wide] : wide;
+}
+function ordinaryBlocks() {
 if (document.querySelector(JIRA_DESC)) return jiraBlocks();
 const container = findContainer();
 const article = b => !excluded(b, container) && !besideArticle(b, container) && worthReading(b, container);
@@ -206,43 +217,102 @@ if (end && !follows(b, end)) return false;
 return article(b);
 });
 }
+const WIDE_EXCL = EXCL.split(',').filter(s => s !== 'table').join(',');
+const COPYRIGHT = /^\s*(©|\(c\)|copyright\b)/i; // a page's footer, whatever element it is in
+function wideBlocks() {
+const units = new Set();
+const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (w.nextNode()) {
+const n = w.currentNode;
+if (!n.data.trim() || n.parentElement.closest(OWN_UI)) continue;
+let el = n.parentElement.closest(BLOCKS);
+if (!el) {
+for (el = n.parentElement; el !== document.body && inline(el);) el = el.parentElement;
+el.dataset.flrBlock = '';
+}
+units.add(el);
+}
+const readable = (b, root) => !excluded(b, root, WIDE_EXCL) && !inDataTable(b) && worthReading(b, root) && ownLinkShare(b) <= 0.6 &&
+!COPYRIGHT.test(ownString(b));
+const size = new Map();
+units.forEach(b => {
+const len = ownLength(b);
+if (len < 40 || !readable(b, document.body)) return;
+for (let e = b; e && e !== document.documentElement; e = e.parentElement) size.set(e, (size.get(e) || 0) + len);
+});
+if (!size.size) return [];
+let root = document.body;
+for (let e = root; e;) { root = e; e = Array.from(e.children).find(c => (size.get(c) || 0) >= 0.8 * size.get(root)); }
+root = root.closest('article,main,[role=main]') || root;
+const article = b => root.contains(b) && readable(b, root) && !besideArticle(b, root);
+const blocks = Array.from(units).filter(article);
+const end = endMatter(blocks.filter(b => /^H[23]$/.test(b.tagName)));
+return end ? blocks.filter(b => follows(b, end)) : blocks;
+}
+const display = el => getComputedStyle(el).display;
+const inline = el => /^(inline|ruby|contents)/.test(display(el));
+const ownLength = (b, sel) => ownText(b).reduce((s, p) => s + (p.data && (!sel || p.parentElement.closest(sel)) ? p.data.trim().length : 0), 0);
+const ownLinkShare = b => ownLength(b, 'a') / (ownLength(b) || 1);
+function dataTable(t) {
+const text = c => c.textContent.trim();
+const own = sel => Array.from(t.querySelectorAll(sel)).some(e => e.closest('table') === t);
+if (/^(presentation|none)$/.test(t.getAttribute('role'))) return false;
+if (own('th,caption,thead')) return true;
+if (t.querySelector('table')) return false;
+const rows = Array.from(t.rows).map(r => Array.from(r.cells).filter(c => /[\p{L}\p{N}]/u.test(text(c)))).filter(cells => cells.length > 1);
+return rows.length > 1 && !rows.some(cells => cells.some(c => text(c).length > 300));
+}
+function inDataTable(b) {
+for (let t = b.closest('table'); t; t = t.parentElement.closest('table')) {
+if (!scan.data.has(t)) scan.data.set(t, dataTable(t));
+if (scan.data.get(t)) return true;
+}
+return false;
+}
 function worthReading(b, root) {
 if (!visible(b) || unseenBelow(b, root)) return false;
-const t = ownText(b).nodes.map(n => n.data).join('');
-if (!/[\p{L}]/u.test(t)) return false;
+if (!/[\p{L}]/u.test(ownString(b))) return false;
 if (/^(P|LI|DD|DT)$/.test(b.tagName) && linkDensity(b) > 0.6) return false; // menus, tag lists, TOCs
 return true;
 }
+const LINE = '\n', PARAGRAPH = '\n\n';
 function ownText(block) {
-if (scan && scan.text.has(block)) return { nodes: scan.text.get(block) };
-const nodes = [];
-const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+if (scan && scan.text.has(block)) return scan.text.get(block);
+const parts = [], marked = block.matches(MARKED);
+const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
 acceptNode: n => {
+if (n.nodeType === 1 && n.tagName !== 'BR' && !(marked && !inline(n) && display(n) !== 'none')) return NodeFilter.FILTER_SKIP;
 const pe = n.parentElement;
-if (!pe || pe.closest(BLOCKS) !== block) return NodeFilter.FILTER_REJECT;
-if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true]')) return NodeFilter.FILTER_REJECT;
+if (!pe || pe.closest(BLOCKS + ',' + MARKED) !== block) return NodeFilter.FILTER_REJECT;
+if (pe.closest('pre,script,style,button,svg,textarea,[aria-hidden=true],' + OWN_UI)) return NodeFilter.FILTER_REJECT;
 if (unseenBelow(pe, block)) return NodeFilter.FILTER_REJECT;
 return NodeFilter.FILTER_ACCEPT;
 }
 });
-while (w.nextNode()) nodes.push(w.currentNode);
-if (scan) scan.text.set(block, nodes);
-return { nodes };
+while (w.nextNode()) { const n = w.currentNode; parts.push(n.nodeType === 3 ? n : n.tagName === 'BR' ? LINE : PARAGRAPH); }
+if (scan) scan.text.set(block, parts);
+return parts;
 }
+const ownString = b => ownText(b).map(p => p.data || '').join('');
 function wrapBlock(block) {
 if (block.dataset.flrDone) { // already wrapped earlier: collect existing spans
 const map = new Map();
 block.querySelectorAll('.flr-s').forEach(el => {
-if (el.closest(BLOCKS) !== block) return;
+if (el.closest(BLOCKS + ',' + MARKED) !== block) return;
 const k = el.dataset.k; if (!map.has(k)) map.set(k, []); map.get(k).push(el);
 });
-map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => e.textContent).join('')), els }));
+map.forEach(els => S.sentences.push({ text: sentenceText(els.map(e => ('br' in e.dataset ? LINE : '') + e.textContent).join('')), els }));
 if (map.size) return; // none left: the page rendered the block's text again, so it is wrapped anew
 }
-const { nodes } = ownText(block);
-let raw = ''; const starts = [];
-nodes.forEach(n => { starts.push(raw.length); raw += n.data; });
-const ranges = sentenceRanges(raw);
+let raw = '', line = 0, from = 0; const nodes = [], starts = [], afterBreak = new Set(), ranges = [];
+const endParagraph = () => { sentenceRanges(raw.slice(from)).forEach(r => ranges.push({ s: from + r.s, e: from + r.e })); from = raw.length; };
+ownText(block).forEach(p => {
+if (p.data !== undefined) { nodes.push(p); starts.push(raw.length); raw += p.data; return; }
+if (p === PARAGRAPH || !raw.slice(line).trim()) endParagraph(); // nothing since the last break
+raw += LINE; line = raw.length;
+afterBreak.add(line);
+});
+endParagraph();
 if (!ranges.length) return;
 const base = S.sentences.length;
 ranges.forEach(r => S.sentences.push({ text: sentenceText(raw.slice(r.s, r.e)), els: [] }));
@@ -258,6 +328,7 @@ if (s > pos) frag.appendChild(document.createTextNode(raw.slice(pos, s)));
 const span = document.createElement('span');
 span.className = 'flr-s';
 span.dataset.k = ri;
+if (afterBreak.has(s)) span.dataset.br = ''; // the space before it isn't in any span: kept for the next reading
 span.textContent = raw.slice(s, e);
 frag.appendChild(span);
 S.sentences[base + ri].els.push(span);
@@ -284,17 +355,41 @@ return { el: f, text: hidden ? '' : f.value.slice(f.selectionStart, f.selectionE
 function selectedText() {
 const fs = fieldSelection();
 if (fs) return fs.text;
-return (window.getSelection && window.getSelection().toString()) || '';
+const sel = window.getSelection && window.getSelection();
+if (!sel || !sel.rangeCount) return '';
+const range = sel.getRangeAt(0), start = range.startContainer;
+if ((start.nodeType === 1 ? start : start.parentElement || document.body).closest(OWN_UI)) return '';
+const own = Array.from(document.querySelectorAll(OWN_UI)).filter(el => range.intersectsNode(el));
+const shown = own.map(el => el.style.display);
+own.forEach(el => { el.style.display = 'none'; });
+const text = sel.toString();
+own.forEach((el, i) => { el.style.display = shown[i]; });
+return text;
 }
+function selectionToRead() {
+const t = selectedText().trim();
+return t.length > 30 && /[\p{L}\p{N}]/u.test(t) ? t : '';
+}
+let seenSelection = '';
+function unhighlight() { S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur'))); }
 function prepare(useSelection) {
+unhighlight();
 S.sentences = [];
-S.clip = false; S.note = ''; S.trFor = -1;
-const sel = useSelection ? selectedText().trim() : '';
-if (sel.length > 30) {
+S.note = ''; S.trFor = -1;
+const sel = seenSelection = useSelection ? selectionToRead() : '';
+S.clip = S.picked = !!sel;
+S.wide = false;
+if (sel) {
 S.sentences = textSentences(sel);
+S.cur = 0;
 } else {
-scan = { hidden: new Map(), text: new Map() };
-try { findBlocks().forEach(wrapBlock); } finally { scan = null; }
+scan = { hidden: new Map(), text: new Map(), data: new Map() };
+try {
+const blocks = findBlocks();
+blocks.forEach(wrapBlock);
+S.wide = blocks.some(b => b.matches(MARKED));
+if (S.wide) S.sentences.sort((a, b) => follows(a.els[0], b.els[0]) ? -1 : 1);
+} finally { scan = null; }
 }
 S.sentences.forEach((s, i) => s.els.forEach(el => { el.dataset.i = i; }));
 if (S.cur >= S.sentences.length) S.cur = 0;
@@ -326,7 +421,7 @@ if (S.seeking || !S.sentences.length && !S.clip) scheduleRescan(); // no text fo
 return S.seeking;
 }
 function loseText() {
-S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+unhighlight();
 S.sentences = [];
 S.seeking = true;
 S.note = ''; // e.g. «Кінець тексту» of the text that is gone
@@ -338,8 +433,13 @@ if (!rescanTimer) rescanFrom = now;
 clearTimeout(rescanTimer);
 rescanTimer = setTimeout(() => { readAgain(false); update(); }, Math.min(QUIET, rescanFrom + MAX_WAIT - now));
 }
+function settle() {
+if (!S.wide) return;
+S.wide = false;
+clearTimeout(rescanTimer); rescanTimer = 0;
+}
 const pageObserver = window.MutationObserver && new MutationObserver(recs => {
-if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) watchPage();
+if (recs.some(r => !r.target.closest || !r.target.closest('#flr-panel,#flr-pop'))) { watchPage(); if (S.wide) scheduleRescan(); }
 });
 function scoreVoice(v) {
 let s = 0;
@@ -378,6 +478,7 @@ const playing = () => S.speaking || S.waiting || !!S.mine; // what the main butt
 function select(i) {
 i = Math.max(0, Math.min(S.sentences.length - 1, i));
 clearTimer();
+settle();
 if (i !== S.cur) resetSentence();
 S.cur = i;
 S.note = '';
@@ -499,9 +600,11 @@ useText(text);
 function useText(text) {
 if (!/\p{L}/u.test(text || '')) { S.note = 'У буфері немає тексту — скопіюй (Ctrl+C) і спробуй ще'; update(); return; }
 stop();
-S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+unhighlight();
+settle();
 S.sentences = textSentences(text);
-S.clip = true; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
+seenSelection = selectionToRead(); // e.g. the text on the page that was copied
+S.clip = true; S.picked = false; S.cur = 0; S.url = address(); S.trFor = -1; S.note = '';
 resetSentence();
 hidePaste();
 update();
@@ -731,7 +834,7 @@ const el = n.nodeType === 1 ? n : n.parentElement; if (!el) return '';
 const s = el.closest('.flr-s');
 const k = s && S.sentences[+s.dataset.i];
 const known = k && k.els.includes(s) ? k : null; // not when the text came from the clipboard
-return cap(known ? known.text : (el.closest(BLOCKS + ',td,div') || el).textContent);
+return cap(known ? known.text : (el.closest(BLOCKS + ',td,div,' + MARKED) || el).textContent);
 }
 function fieldContext(f) {
 const v = f.value, r = sentenceRanges(v).find(r => r.e > f.selectionStart);
@@ -1088,7 +1191,7 @@ const v = currentVoice(); if (v) els.voice.value = v.voiceURI;
 function update() {
 if (!panel) return;
 const n = S.sentences.length;
-els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
+els.count.textContent = n ? `Речення ${S.cur + 1} / ${n}${S.clip && !S.picked ? ' (з буфера)' : ''}` : S.seeking ? 'Шукаю текст…' : 'Текст не знайдено';
 els.modeName.textContent = ` · «${MODES[S.mode].label}»`; // the mode select is hidden in «Налаштування»
 els.note.style.display = S.note ? '' : 'none';
 els.note.textContent = S.note;
@@ -1138,7 +1241,9 @@ if (r.top < lo || r.bottom > hi) window.scrollBy({ top: r.top - (under ? lo + (v
 }
 function open() {
 if (!panel) buildUI();
-if (!S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
+const sel = selectionToRead(), picked = !!sel && sel !== seenSelection; // asked for by the learner, whatever is read now
+if (picked) hidePop(); // the selection's translation
+if (picked || !S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentences[0].els[0].isConnected)) reload(true);
 if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
 if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
 S.collapsed = false; mini.style.display = 'none';
@@ -1148,7 +1253,7 @@ document.documentElement.classList.add('flr-reading'); // sentences look clickab
 if (launch) launch.style.display = 'none';
 if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
 update();
-if (opening) panel.focus({ preventScroll: true });
+if (opening || picked) panel.focus({ preventScroll: true });
 if (dictating()) els.input.focus(); // after update(): the field must be shown to take focus
 }
 function close() {
@@ -1160,7 +1265,7 @@ hidePaste();
 if (panel) panel.style.display = 'none';
 S.collapsed = false; if (mini) mini.style.display = 'none';
 document.documentElement.classList.remove('flr-reading');
-S.sentences.forEach(s => s.els.forEach(el => el.classList.remove('flr-cur', 'flr-blur')));
+unhighlight();
 if (launch) launch.style.display = '';
 }
 function collapse() {

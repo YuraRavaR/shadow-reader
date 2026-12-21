@@ -49,11 +49,19 @@ export const URLS = {
   paper: 'https://paper.example.com/lifeandstyle/2026/dec/01/teaching-english-in-japan',
   /** A Fabulang story in German: the site's English instruction box above it, the English translation hidden. */
   fabulangDe: 'https://www.fabulang.com/en/de/stories/b1-statue-taenzer',
+  /** A radio programme's transcript: a speaker's name, a line break, the line; double line breaks between the turns. */
+  transcript: 'https://radio.example.com/six-minutes/tests',
+  /** An essay in nested layout tables (menu, text, footer), its paragraphs separated by double line breaks. */
+  essay: 'https://essays.example.com/curiosity.html',
+  /** A comment page in layout tables: each comment is a table of its own, its first paragraph straight in a `div`. */
+  comments: 'https://forum.example.com/item?id=1',
+  /** An article whose paragraphs, menu, captions and footer are all plain `div`s. */
+  divs: 'https://magazine.example.com/the-night-train',
 } as const;
 type Site = keyof typeof URLS;
 /** A place to grab the panel: an edge, a corner or the top row. */
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'top';
-const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html' };
+const FIXTURE: Record<Site, string> = { fabulang: 'fabulang-story.html', blog: 'blog.html', docs: 'docs.html', framed: 'framed.html', jira: 'jira-issue.html', news: 'news.html', wikipedia: 'wikipedia.html', spa: 'spa.html', paper: 'paper.html', fabulangDe: 'fabulang-de.html', transcript: 'transcript.html', essay: 'essay.html', comments: 'comments.html', divs: 'divs.html' };
 /** The cross-origin iframe on the `framed` page: the text the app can't reach from the top page. */
 export const FRAME_URL = 'https://zephyr.example.net/case/ONE-T1040';
 
