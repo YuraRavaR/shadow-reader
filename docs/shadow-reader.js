@@ -40,7 +40,8 @@ waiting: false,
 utter: null,
 timer: null,
 url: null,
-rec: null, recChunks: [], recUrl: null, recording: false,
+recording: false, recUrl: null, // «Записати себе»: the microphone is on; the last recording (see toggleRec)
+mine: null,         // «Мій запис»: the Audio playing it, null when it isn't
 showTr: store.get('showTr', false), trFor: -1,
 layout: savedLayout(), // the panel's size and place chosen on this site, null = the default (see applyLayout)
 section: null,      // the one section open under the buttons: 'list' («Мої слова»), 'settings' («Налаштування») or null
@@ -363,13 +364,17 @@ return S.voices.find(v => v.voiceURI === S.voiceURI) || S.voices[0] || null;
 }
 const SLOW_RATE = 0.7, SLOW_GAP = 600; // «Спершу повільно»: the slow pass's rate, the pause before the normal pass (ms)
 function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } S.waiting = false; }
-function stop() {
+function silence() {
 clearTimer();
 S.utter = null;
 S.speaking = false;
 if (synth) synth.cancel();
-update();
+if (S.mine) { S.mine.pause(); S.mine = null; }
+playSaved = false;
+endRecording();
 }
+function stop() { silence(); update(); }
+const playing = () => S.speaking || S.waiting || !!S.mine; // what the main button and Space stop
 function select(i) {
 i = Math.max(0, Math.min(S.sentences.length - 1, i));
 clearTimer();
@@ -393,8 +398,8 @@ stop(); // a sentence still being spoken is cut off
 function speak(i) {
 if (watchPage() || !S.sentences.length) return;
 i = select(i);
+silence();
 if (!synth) { update(); alert('Цей браузер не підтримує озвучування (speechSynthesis).'); return; }
-synth.cancel();
 S.speaking = true; // also through the pause between the slow and the normal pass
 if (!S.slowFirst || S.rate <= SLOW_RATE) return speakPass(i, S.rate);
 speakPass(i, SLOW_RATE, () => { S.timer = setTimeout(() => { S.timer = null; speakPass(i, S.rate); }, SLOW_GAP); });
@@ -424,12 +429,13 @@ update();
 };
 S.utter = u;
 update();
-setTimeout(() => { if (S.utter === u) { synth.resume(); synth.speak(u); } }, 60);
+utterSoon(u);
 }
+function utterSoon(u) { setTimeout(() => { if (S.utter === u) { synth.resume(); synth.speak(u); } }, 60); }
 const playCur = () => speak(S.cur);
 const next = () => goTo(S.cur + 1);
 const prev = () => goTo(S.cur - 1);
-function togglePlay() { (S.speaking || S.waiting) ? stop() : playCur(); }
+function togglePlay() { playing() ? stop() : playCur(); }
 function reveal() { if (!textHidden()) return; if (dictating()) return checkDictation(); S.revealed = true; update(); }
 function resetSentence() {
 S.revealed = false;
@@ -503,31 +509,62 @@ if (dictating()) els.input.focus();
 }
 function showPaste() { els.paste.value = ''; els.paste.style.display = ''; els.paste.focus(); }
 function hidePaste() { if (els.paste) { els.paste.style.display = 'none'; els.paste.blur(); } }
+let mic = null;        // {stream, rec}: the microphone is on (S.recording), or still being asked for (both null)
+let saving = null;     // the recorder that was stopped and hasn't delivered its recording yet
+let playSaved = false; // …which is played as soon as it is there
 async function toggleRec() {
-if (S.recording) { S.rec && S.rec.stop(); return; }
+if (S.recording) return playMine();
+if (mic) return stop(); // still waiting for the microphone: no longer wanted
 if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Запис голосу не підтримується в цьому браузері.'); return; }
 stop();
+const m = mic = { stream: null, rec: null };
 try {
 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-S.recChunks = [];
-S.rec = new MediaRecorder(stream);
-S.rec.ondataavailable = e => { if (e.data.size) S.recChunks.push(e.data); };
-S.rec.onstop = () => {
-stream.getTracks().forEach(t => t.stop());
-S.recording = false;
+if (mic !== m) return release(stream); // another action or closing came first
+m.stream = stream;
+const rec = new MediaRecorder(stream), chunks = [];
+rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+rec.onstop = () => {
+if (mic === m) endRecording(); // it ended by itself, e.g. the microphone was unplugged
+const play = playSaved && saving === rec;
+if (saving === rec) saving = null;
+if (chunks.length) {
 if (S.recUrl) URL.revokeObjectURL(S.recUrl);
-S.recUrl = URL.createObjectURL(new Blob(S.recChunks, { type: S.rec.mimeType || 'audio/webm' }));
+S.recUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+}
 update();
-playMine();
+if (play) playMine();
 };
-S.rec.start();
+rec.start();
+m.rec = rec;
 S.recording = true;
 update();
 } catch (e) {
+if (mic !== m) return;
+stop();
 alert('Немає доступу до мікрофона: ' + e.message);
 }
 }
-function playMine() { if (S.recUrl) { stop(); new Audio(S.recUrl).play(); } }
+const release = stream => stream.getTracks().forEach(t => t.stop());
+function endRecording() {
+if (!mic) return;
+const { stream, rec } = mic;
+mic = null;
+S.recording = false;
+if (rec) { saving = rec; if (rec.state !== 'inactive') rec.stop(); }
+if (stream) release(stream);
+}
+function playMine() {
+if (!S.recUrl && !S.recording && !saving) return;
+stop();
+if (saving) { playSaved = true; return; }
+if (!S.recUrl) return;
+const a = S.mine = new Audio(S.recUrl);
+const ended = () => { if (S.mine === a) { S.mine = null; update(); } };
+a.onended = a.onerror = ended;
+a.play().catch(ended);
+update();
+}
 const TARGET = 'uk';
 const trCache = new Map();
 function httpGetJSON(url) {
@@ -568,7 +605,8 @@ const u = new SpeechSynthesisUtterance(text);
 const v = currentVoice();
 if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = LANG; }
 u.rate = Math.min(S.rate, 0.9);
-setTimeout(() => { synth.resume(); synth.speak(u); }, 60);
+S.utter = u;
+utterSoon(u);
 }
 let pop = null, popReq = 0;
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -771,6 +809,7 @@ const CSS = `
 background:#1f6feb;color:#fff;font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer}
 #flr-panel{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;width:min(760px,calc(100vw - 20px));
 background:#16181d;color:#eee;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font:14px/1.35 system-ui,sans-serif;padding:12px 14px}
+#flr-panel:focus{outline:none}
 #flr-panel *{box-sizing:border-box;font-family:inherit}
 #flr-panel.flr-sized{transform:none;box-sizing:border-box}
 #flr-panel.flr-sized .flr-text{height:var(--flr-th);min-height:0;max-height:none}
@@ -853,7 +892,7 @@ return e;
 }
 function buildUI() {
 ensureStyle();
-panel = h('div', { id: 'flr-panel' });
+panel = h('div', { id: 'flr-panel', tabindex: '-1', style: 'display:none' }); // shown, and focused, by open()
 panel.innerHTML = `
 <div class="flr-top"><span><span class="flr-count"></span><span class="flr-mode"></span> · Shadow Reader v${VERSION}</span><span class="flr-state"></span>
 <span class="flr-top-b"><button class="flr-min" title="Згорнути: лише переклад слів (H)">▁</button>
@@ -957,8 +996,10 @@ if (!s || S.collapsed) return;
 clearTimeout(clickTimer);
 if (e.detail > 1) return;
 clickTimer = setTimeout(() => {
+if (panel.style.display === 'none') return; // closed or collapsed meanwhile
 if (String(window.getSelection && window.getSelection()).trim()) return; // user is selecting a word
 goTo(+s.dataset.i);
+if (dictating()) els.input.focus(); // the click took the focus out of the field
 }, 280);
 };
 document.addEventListener('click', onSentenceClick);
@@ -989,7 +1030,7 @@ else if (k === 'Escape' && pop && pop.style.display !== 'none') hidePop();
 else handled = false;
 }
 else if (hKey) collapse();
-else if (k === ' ' || k === 'Spacebar') (S.speaking || S.waiting) ? stop() : playCur();
+else if (k === ' ' || k === 'Spacebar') togglePlay();
 else if (k === 'ArrowRight') next();
 else if (k === 'ArrowLeft') prev();
 else if (k === 'a' || k === 'A' || k === 'ф' || k === 'Ф') toggleAuto();
@@ -1060,11 +1101,11 @@ els.result.innerHTML = (S.result || []).map(r => r.kind === 'typo'
 els.orig.textContent = S.result ? S.sentences[S.cur].text : '';
 els.input.readOnly = !!S.result; // the next Enter moves on
 els.text.textContent = n ? (textHidden() ? '🙈 Текст приховано' : S.sentences[S.cur].text) : S.seeking ? '' : 'Скопіюй текст (Ctrl+C) і натисни «З буфера» (C).';
-els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
+els.state.textContent = S.recording ? '● йде запис…' : S.speaking ? '🔊 слухай' : S.waiting ? '🗣 твоя черга — повторюй' : S.mine ? '🔊 твій запис' : (n ? '⏸ повтори речення, потім → або Пробіл' : '');
 els.reveal.style.display = hidesText() ? '' : 'none';
 els.reveal.disabled = !textHidden();
 els.keys.textContent = keysHint();
-if (S.speaking || S.waiting) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '▶', 'Слухати');
+if (playing()) setLabel(els.play, '■', 'Стоп'); else setLabel(els.play, '▶', 'Слухати');
 els.auto.classList.toggle('flr-on', S.auto && !autoOff());
 els.auto.disabled = autoOff();
 els.slow.classList.toggle('flr-on', S.slowFirst);
@@ -1072,7 +1113,7 @@ els.mute.classList.toggle('flr-on', silent());
 els.mute.disabled = dictating();
 els.rec.classList.toggle('flr-rec', S.recording);
 if (S.recording) setLabel(els.rec, '■', 'Стоп запис'); else setLabel(els.rec, '🎙', 'Записати себе');
-els.mine.disabled = !S.recUrl;
+els.mine.disabled = !S.recUrl && !S.recording;
 els.rateV.textContent = S.rate.toFixed(2) + '×';
 els.pauseV.textContent = S.pause + '×';
 els.trBtn.classList.toggle('flr-on', S.showTr);
@@ -1101,18 +1142,19 @@ if (!S.sentences.length || pageChanged() || (S.sentences[0].els[0] && !S.sentenc
 if (pageObserver) pageObserver.observe(document.documentElement, { childList: true, subtree: true });
 if (S.section === 'settings') S.section = null; // «Налаштування» isn't saved: the panel always opens compact
 S.collapsed = false; mini.style.display = 'none';
+const opening = panel.style.display === 'none';
 panel.style.display = '';
 document.documentElement.classList.add('flr-reading'); // sentences look clickable only while they are
 if (launch) launch.style.display = 'none';
 if (dictating()) resetSentence(); // «Диктант» starts over with an empty field
 update();
+if (opening) panel.focus({ preventScroll: true });
 if (dictating()) els.input.focus(); // after update(): the field must be shown to take focus
 }
 function close() {
 if (pageObserver) pageObserver.disconnect();
 clearTimeout(rescanTimer); rescanTimer = 0;
 stop();
-if (S.recording && S.rec) S.rec.stop();
 hidePop();
 hidePaste();
 if (panel) panel.style.display = 'none';

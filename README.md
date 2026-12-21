@@ -38,7 +38,8 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   words in grey and struck through, extra words in red, misspelled words in red with the correct word next to them
   (a wrong word in place of a right one counts as one misspelling). The original sentence is shown under the result and
   revealed on the page; a second `Enter` plays the next sentence with an empty field. In the field `Tab` plays the
-  sentence again and `Esc` leaves it so the usual shortcuts work; while you type they don't fire. 👁 / `V` means "I give up":
+  sentence again and `Esc` leaves it so the usual shortcuts work (a click on a sentence plays it and puts the cursor back
+  in the field; the arrows don't); while you type they don't fire. 👁 / `V` means "I give up":
   it checks whatever you typed (even nothing) and shows the original. The comparison ignores case and punctuation (a dash or hyphen separates words) and treats
   straight and curly apostrophes and quotes as the same; numbers are compared as written ("5" is not "five").
   Auto-pause is off in this mode (its button is inactive) and works again in the other modes. A sentence you go back to
@@ -55,7 +56,10 @@ Built for [Fabulang](https://www.fabulang.com) graded stories, works on any arti
   the sentence being spoken and an auto-pause wait. Auto-pause is off while it is on (its button is inactive) and comes
   back when it is turned off. In «Диктант» it is ignored and inactive: every sentence is spoken there. Remembered for
   the site; word pronunciation (🔊) and «▶ Мій запис» are unaffected.
-- **Record yourself** (`M`) — record your attempt and play it back (`P`) right after the original.
+- **Record yourself** (`M`) — record your attempt; `M` again ends the recording and plays it back, and `P` plays the last
+  one again from the start. While it plays the main button reads «Стоп», and that button, `Space`, `Esc`, moving to
+  another sentence, closing or collapsing the panel stop it. The same actions end a recording in progress without playing
+  it (`P` plays it later): nothing is spoken while the microphone is on.
 - **Translate** — double-click a word (or select a phrase) for a Ukrainian translation with meanings by part of speech and 🔊 pronunciation; `T` shows the translation of the whole sentence.
   A word selected inside a text field (`<input>`, `<textarea>`) opens the popup under the field and is saved with the
   field's sentence; password fields are never read or translated.
@@ -132,9 +136,12 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 
 ## Keyboard shortcuts
 
+They work as soon as the panel opens, even if a text field or an iframe on the page had the focus. A text field you click
+later gets the keys as usual.
+
 | Key | Action |
 | --- | --- |
-| `Space` | play / replay the current sentence |
+| `Space` | play / replay the current sentence; stop what is playing |
 | `←` `→` | previous / next sentence |
 | `V` | reveal the current sentence («Без тексту») / give up and check («Диктант») |
 | `Enter` / `Enter` | in the «Диктант» field: check / next sentence |
@@ -142,7 +149,7 @@ saying so — use Tampermonkey there. (Even the old self-contained bookmarklet l
 | `A` | auto-pause mode on/off |
 | `S` | «Спершу повільно» on/off: each sentence at 0.7×, then at your speed |
 | `N` | «Без голосу» on/off: move between sentences without speaking them |
-| `M` / `P` | record yourself / play your recording |
+| `M` / `P` | record yourself, again to end and listen / play your recording from the start |
 | `T` | translation of the current sentence |
 | `L` | my words list |
 | `C` | read the copied text («З буфера») |
